@@ -1,0 +1,10 @@
+UTC 2026-12-27T16:02:13.9512030Z release=1BFBADB8CEB41A0DF828002FB03E212FDFE6C64DF30A7ECA2ECECCD15CE226A2
+PASS AMD independent verification | Advanced Micro Devices | 5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS AMD wrong publisher | Издатель подписи «Advanced Micro Devices» не соответствует производителю NVIDIA.
+PASS AMD wrong SHA-256 | Контрольная сумма SHA-256 не совпадает с опубликованной производителем.
+PASS AMD truncated EXE | Файл не является установщиком Windows EXE.
+PASS NVIDIA independent verification | NVIDIA Corporation | 8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS NVIDIA wrong publisher | Издатель подписи «NVIDIA Corporation» не соответствует производителю AMD.
+PASS NVIDIA wrong SHA-256 | Контрольная сумма SHA-256 не совпадает с опубликованной производителем.
+PASS NVIDIA truncated EXE | Файл не является установщиком Windows EXE.
+PASS no installer executed on host

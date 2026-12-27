@@ -1,0 +1,29 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="Uniform">
+    <Canvas Width="256" Height="256">
+        <Rectangle Width="244" Height="244" Canvas.Left="6" Canvas.Top="6" RadiusX="57" RadiusY="57">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint=".26,0" EndPoint=".73,1">
+                    <GradientStop Color="#4DBBFF"/><GradientStop Color="#087AFF" Offset=".44"/>
+                    <GradientStop Color="#1344DE" Offset=".81"/><GradientStop Color="#3636CE" Offset="1"/>
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+            <Rectangle.Stroke>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#6FF1FF"/><GradientStop Color="#0E38BA" Offset="1"/>
+                </LinearGradientBrush>
+            </Rectangle.Stroke>
+        </Rectangle>
+        <Rectangle Width="238" Height="238" Canvas.Left="9" Canvas.Top="9" RadiusX="55" RadiusY="55" Stroke="#49FFFFFF" StrokeThickness="2"/>
+        <Path Data="M8,122 C75,68 179,123 248,41 L248,75 C156,165 83,116 8,199Z" Fill="#19FFFFFF"/>
+        <Ellipse Canvas.Left="43" Canvas.Top="43" Width="170" Height="170" Fill="#18001F80" Stroke="#8DE9F8FF" StrokeThickness="5"/>
+        <Path Data="M 75,190 A 82,82 0 1 1 180,190" StrokeThickness="17" Stroke="White" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Path Data="M128,89 L128,205 M85,162 L128,205 L171,162" Stroke="#24042688" StrokeThickness="24" StrokeLineJoin="Round" StrokeEndLineCap="Round" StrokeStartLineCap="Round"/>
+        <Path Data="M128,86 L128,201 M85,158 L128,201 L171,158" StrokeThickness="21" StrokeLineJoin="Round" StrokeEndLineCap="Round" StrokeStartLineCap="Round">
+            <Path.Stroke>
+                <LinearGradientBrush StartPoint="0,.1" EndPoint="0,1">
+                    <GradientStop Color="White"/><GradientStop Color="#B2FBFF" Offset="1"/>
+                </LinearGradientBrush>
+            </Path.Stroke>
+        </Path>
+    </Canvas>
+</Viewbox>
