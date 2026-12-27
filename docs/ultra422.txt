@@ -1,0 +1,49 @@
+driv 4.2.2.0
+1. build.ps1 -Stress
+Passed 509 regular checks.
+Clock transitions: 12000. History boundaries: 0 to 768 offers, 550 variants.
+AMD: 160 shuffled catalog pairs with truncated notes, mismatched versions and timeouts.
+NVIDIA: 512 interrupted responses across 4 stages, 15 missing fields.
+Simultaneous requests: 24 groups of 8, each followed by a retry.
+Passed 16904 catalog and scheduling stress checks.
+Passed 69703 admin stress checks.
+Passed 15853 driver stress checks.
+Passed 5326 backup stress checks.
+Passed 759 Windows Update fault checks.
+Passed 1564 download fault checks.
+Passed 110618 checks. No system or network operations.
+2. build.ps1 -StorageTest
+Passed 399 filesystem checks. Synthetic data only.
+3. visual-tests/run.ps1 -Stress
+Passed 696 dashboard stress checks
+Passed 2548 setup stress checks
+Passed 280 UI checks
+4. visual-tests/run-queue.ps1
+Passed 54 WPF checks. Synthetic data only. Native dialog hosting and elevation disabled.
+5. visual-tests/run-queue.ps1 -Stress
+Minimum scroll viewport, mode 0: 76,7 DIP
+Minimum scroll viewport, mode 1: 44,0 DIP
+Minimum scroll viewport, mode 2: 38,7 DIP
+Cycle 2, elapsed 2,1s, app windows 0, weak dashboard/preview 0/0, heap 3,46 MiB, private 155,7 MiB, handles 928, GDI 12, USER 16
+Cycle 16, elapsed 12,0s, app windows 0, weak dashboard/preview 0/0, heap 3,46 MiB, private 212,0 MiB, handles 945, GDI 12, USER 20
+Cycle 32, elapsed 23,0s, app windows 0, weak dashboard/preview 0/0, heap 3,47 MiB, private 213,0 MiB, handles 945, GDI 12, USER 20
+Cycle 48, elapsed 34,1s, app windows 0, weak dashboard/preview 0/0, heap 3,47 MiB, private 197,6 MiB, handles 947, GDI 12, USER 20
+Cycle 64, elapsed 44,2s, app windows 0, weak dashboard/preview 0/0, heap 3,67 MiB, private 201,9 MiB, handles 947, GDI 12, USER 20
+Cycle 80, elapsed 54,3s, app windows 0, weak dashboard/preview 0/0, heap 3,50 MiB, private 202,2 MiB, handles 954, GDI 12, USER 21
+Cycle 96, elapsed 64,7s, app windows 0, weak dashboard/preview 0/0, heap 3,55 MiB, private 216,4 MiB, handles 951, GDI 12, USER 21
+Passed 26905 checks, 1634 previews, 96 dashboards, 480 inventory and 288 Windows Update fakes.
+
+Additional runs outside the total
+native 1 Passed 110618 checks. No system or network operations.
+native 2 Passed 110618 checks. No system or network operations.
+x86 1 Passed 110618 checks. No system or network operations.
+x86 2 Passed 110618 checks. No system or network operations.
+PackageStreams.ps1, local files
+PASS AMD knownLength=True bytes=1030816088 progress=6 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS AMD knownLength=False bytes=1030816088 progress=6 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS NVIDIA knownLength=True bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS NVIDIA knownLength=False bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS CopyBody bytes=4132842560 release=4.2.2.0 sha256=9762A1300DECD352EB43D85DE3B3F8F678565A8787A459A9D43D301819169568, no installer executed
+Release SHA-256
+ab047590995058ac382ab2b85aa421ee02980da996976d752924095d790055f7  driv-4.2.2-Setup.exe
+9762a1300decd352eb43d85de3b3f8f678565a8787a459a9d43d301819169568  driv.exe

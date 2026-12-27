@@ -64,7 +64,7 @@ namespace DriverScope
         static byte[] Fetch(string address)
         {
             var request = CatalogData.Request(address);
-            request.UserAgent = "driv/4.2.1";
+            request.UserAgent = "driv/4.2.2";
             request.AllowAutoRedirect = false;
             request.Timeout = request.ReadWriteTimeout = 15000;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;

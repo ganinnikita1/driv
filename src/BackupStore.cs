@@ -31,16 +31,21 @@ namespace DriverScope
     // One small device manifest per snapshot. Multiple devices can use the same
     // immutable DriverStore package. All paths are derived locally, never read
     // from a user-controlled manifest as absolute or relative directory paths.
-    internal static class BackupStore
+    internal static partial class BackupStore
     {
         public static string Root
         {
             get
             {
+#if DRIV_STORAGE_TEST
+                // The separate filesystem test host has no fallback to the user's backup store.
+                return StorageFaultChecks.Sandbox;
+#else
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (String.IsNullOrEmpty(local) || !Path.IsPathRooted(local) || local.StartsWith(@"\\"))
                     throw new IOException("Недоступен локальный профиль Windows для резервных копий.");
                 return Path.Combine(local, "DriverScope", "Backups");
+#endif
             }
         }
 
@@ -277,6 +282,8 @@ namespace DriverScope
             CheckChain(Root);
             foreach (string file in Directory.EnumerateFiles(Root, "*.xml"))
             {
+                // The .NET Framework three-character wildcard also matches .xmlx, etc.
+                if (!IgnoreCase.Equals(Path.GetExtension(file),".xml")) continue;
                 try { result.Add(Read(Path.GetFileNameWithoutExtension(file))); }
                 catch (InvalidDataException) { }
                 catch (IOException) { }
@@ -297,6 +304,8 @@ namespace DriverScope
         {
             string inf = Path.Combine(r.Folder, r.OriginalInf);
             CheckChain(inf);
+            if ((NoLink(inf) & FileAttributes.Directory) != 0)
+                throw new InvalidDataException("Пакет резервной копии не содержит ожидаемый файл INF.");
             if (Fingerprint(r.Folder) != r.Digest)
                 throw new InvalidDataException("Пакет резервной копии изменён или повреждён. Проверка SHA-256 не пройдена.");
             return inf;

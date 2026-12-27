@@ -133,16 +133,16 @@ namespace DriverScope
             }
         }
 
-        static void Transfer(string brand, string address, string referer, Stream file,
+        static void Transfer(string brand, string address, string referer, FileStream file,
             Action<long,long> progress, CancellationToken cancel)
         {
-            for (int step = 0; step <= RedirectLimit; ++step)
+            for (int step = 0; ; ++step)
             {
                 cancel.ThrowIfCancellationRequested();
                 if (!Allowed(brand, address))
                     throw new InvalidDataException("Загрузка прервана. Сайт перенаправил запрос за пределы разрешённых адресов.");
                 var request = (HttpWebRequest)WebRequest.Create(address);
-                request.UserAgent = "driv/4.2.1";
+                request.UserAgent = "driv/4.2.2";
                 request.AllowAutoRedirect = false;
                 request.Timeout = request.ReadWriteTimeout = 60000;
                 request.AutomaticDecompression = DecompressionMethods.None;
@@ -156,51 +156,83 @@ namespace DriverScope
                 using (var response = (HttpWebResponse)request.GetResponse())
                 {
                     int status = (int)response.StatusCode;
-                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)
-                    {
-                        string location = response.Headers[HttpResponseHeader.Location];
-                        Uri next;
-                        if (String.IsNullOrWhiteSpace(location) || location.Length > 8192 ||
-                            !Uri.TryCreate(request.RequestUri, location, out next))
-                            throw new InvalidDataException("Получен некорректный адрес перенаправления.");
-                        if (!next.IsAbsoluteUri || !String.Equals(next.AbsolutePath,request.RequestUri.AbsolutePath,StringComparison.Ordinal))
-                            throw new InvalidDataException("Сервер изменил путь к установщику. Загрузка остановлена.");
-                        address = next.AbsoluteUri;
-                        continue;
-                    }
-                    if (status != 200 || (!String.IsNullOrEmpty(response.ContentEncoding) && !IgnoreCase.Equals(response.ContentEncoding, "identity")))
-                        throw new InvalidDataException("Сервер не предоставил полный установочный файл.");
+                    string redirect = RedirectAddress(brand, request.RequestUri, status,
+                        response.Headers[HttpResponseHeader.Location], step);
+                    if (redirect != null) { address = redirect; continue; }
                     long expected = response.ContentLength;
-                    if (expected > Limit || expected == 0) throw new InvalidDataException("Пакет пуст или превышает ограничение 6 ГиБ.");
-                    if (expected>0 && new DriveInfo(Path.GetPathRoot(((FileStream)file).Name)).AvailableFreeSpace<expected)
-                        throw new IOException("Недостаточно места для загрузки. Размер пакета — " + (expected/1048576+1) + " МБ.");
+                    ValidateResponse(status, response.ContentEncoding, expected,
+                        () => new DriveInfo(Path.GetPathRoot(file.Name)).AvailableFreeSpace);
                     using (var input = response.GetResponseStream())
-                    {
-                        byte[] buffer = new byte[131072];
-                        long received = 0;
-                        var timer = Stopwatch.StartNew();
-                        if (progress != null) progress(0, expected);
-                        while (true)
-                        {
-                            cancel.ThrowIfCancellationRequested();
-                            int n = input.Read(buffer, 0, buffer.Length);
-                            if (n == 0) break;
-                            if (received + n > Limit || (expected >= 0 && received + n > expected))
-                                throw new InvalidDataException("Превышен допустимый размер загрузки.");
-                            if ((received == 0 && buffer[0] != 'M') || (received < 2 && received + n >= 2 && buffer[1 - received] != 'Z'))
-                                throw new InvalidDataException("Сервер вернул другой документ вместо пакета Windows.");
-                            file.Write(buffer, 0, n);
-                            received += n;
-                            if (progress != null && timer.ElapsedMilliseconds >= 150) { progress(received, expected); timer.Restart(); }
-                        }
-                        if (received == 0 || (expected > 0 && received != expected))
-                            throw new InvalidDataException("Загрузка прервалась до получения полного пакета.");
-                        if (progress != null) progress(received, expected);
-                        return;
-                    }
+                        CopyBody(input, file, expected, progress, cancel);
+                    return;
                 }
             }
-            throw new InvalidDataException("Слишком много перенаправлений при загрузке.");
+        }
+
+        internal static string RedirectAddress(string brand, Uri current, int status, string location, int step)
+        {
+            if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) return null;
+            if (step >= RedirectLimit) throw new InvalidDataException("Слишком много перенаправлений при загрузке.");
+            Uri next;
+            if (String.IsNullOrWhiteSpace(location) || location.Length > 8192 ||
+                !Uri.TryCreate(current, location, out next))
+                throw new InvalidDataException("Получен некорректный адрес перенаправления.");
+            if (!next.IsAbsoluteUri || !String.Equals(next.AbsolutePath,current.AbsolutePath,StringComparison.Ordinal))
+                throw new InvalidDataException("Сервер изменил путь к установщику. Загрузка остановлена.");
+            if (!Allowed(brand, next.AbsoluteUri))
+                throw new InvalidDataException("Загрузка прервана. Сайт перенаправил запрос за пределы разрешённых адресов.");
+            return next.AbsoluteUri;
+        }
+
+        static void ValidateLength(long expected)
+        {
+            if (expected != -1 && (expected < 2 || expected > Limit))
+                throw new InvalidDataException("Размер пакета некорректен или превышает ограничение 6 ГиБ.");
+        }
+
+        internal static void ValidateResponse(int status, string encoding, long expected, Func<long> freeSpace)
+        {
+            if (status != 200 || (!String.IsNullOrEmpty(encoding) && !IgnoreCase.Equals(encoding, "identity")))
+                throw new InvalidDataException("Сервер не предоставил полный установочный файл.");
+            ValidateLength(expected);
+            if (expected > 0 && freeSpace() < expected)
+                throw new IOException("Недостаточно места для загрузки. Размер пакета — " + ((expected+1048575)/1048576) + " МБ.");
+        }
+
+        internal static void CopyBody(Stream input, Stream file, long expected, Action<long,long> progress,
+            CancellationToken cancel, Func<long> elapsedMilliseconds = null)
+        {
+            cancel.ThrowIfCancellationRequested();
+            ValidateLength(expected);
+            byte[] buffer = new byte[131072];
+            long received = 0, reported = 0, lastReport = 0;
+            var timer = Stopwatch.StartNew();
+            if (progress != null) progress(0, expected);
+            while (true)
+            {
+                cancel.ThrowIfCancellationRequested();
+                int n = input.Read(buffer, 0, buffer.Length);
+                cancel.ThrowIfCancellationRequested();
+                if (n == 0) break;
+                if (received + n > Limit || (expected >= 0 && received + n > expected))
+                    throw new InvalidDataException("Превышен допустимый размер загрузки.");
+                if ((received == 0 && buffer[0] != 'M') || (received < 2 && received + n >= 2 && buffer[1 - received] != 'Z'))
+                    throw new InvalidDataException("Сервер вернул другой документ вместо пакета Windows.");
+                file.Write(buffer, 0, n);
+                received += n;
+                cancel.ThrowIfCancellationRequested();
+                // A full last block is not EOF. Wait for the next read before reporting 100%.
+                if (progress == null || received < 2 || received == expected) continue;
+                long now = elapsedMilliseconds == null ? timer.ElapsedMilliseconds : elapsedMilliseconds();
+                if (now - lastReport < 150) continue;
+                progress(received, expected);
+                lastReport = now;
+                reported = received;
+            }
+            if (received < 2 || (expected > 0 && received != expected))
+                throw new InvalidDataException("Загрузка прервалась до получения полного пакета.");
+            if (progress != null && received != reported) progress(received, expected);
+            cancel.ThrowIfCancellationRequested();
         }
 
         static bool Executable(FileStream file)

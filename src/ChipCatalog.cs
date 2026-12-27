@@ -68,7 +68,7 @@ namespace DriverScope
         static string ReadPage(string url)
         {
             var req = CatalogData.Request(url);
-            req.UserAgent = "driv/4.2.1";
+            req.UserAgent = "driv/4.2.2";
             req.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
             req.Timeout = req.ReadWriteTimeout = 7000;
             req.AllowAutoRedirect = false;

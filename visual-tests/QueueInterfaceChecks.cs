@@ -22,6 +22,11 @@ namespace DriverScope
         public new bool? DialogResult {get;set;}
         public new bool? ShowDialog()
         {
+            try { return InspectContent(); }
+            finally { Close(); }
+        }
+        bool? InspectContent()
+        {
             Style=(Style)Application.Current.FindResource(typeof(Window));
             var root=(FrameworkElement)Content;
             Content=null;
@@ -54,7 +59,7 @@ namespace DriverScope
         }
     }
 
-    internal static class QueueInterfaceChecks
+    internal static partial class QueueInterfaceChecks
     {
         const string A="Intel Wi-Fi 6E AX211", B="Realtek PCIe GbE", Alt="Intel Wi-Fi 6E AX211 · альтернативный пакет",
             Old="Realtek PCIe GbE · предыдущая версия", License="Учебный пример лицензии. Условия относятся только к тестовому пакету.";
@@ -236,11 +241,16 @@ namespace DriverScope
             try
             {
                 var app=Program.Setup();
+#if DRIV_QUEUE_STRESS
+                app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+                RunStress(app);
+#else
                 dark=false;
                 RunTheme(app);
                 dark=true;
                 RunTheme(app);
                 Console.WriteLine("Passed {0} WPF checks. Synthetic data only. Native dialog hosting and elevation disabled.",passed);
+#endif
                 return 0;
             }
             catch(Exception e) {Console.WriteLine(e);return 1;}

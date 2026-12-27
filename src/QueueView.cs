@@ -213,9 +213,12 @@ namespace DriverScope
             }
             if (list.Count==0) body.Children.Add(Label("Проверенные источники не предложили подходящих драйверов.",14,false,"Sub"));
             check.Checked+=(s,e)=>update(); check.Unchecked+=(s,e)=>update();
-            next.Click+=(s,e)=>w.DialogResult=true;
+            next.Click+=(s,e)=>{ if (next.IsEnabled) w.DialogResult=true; };
             BindChoices(controls,update);
-            return w.ShowDialog()==true ? list.Where(e=>e.Selected).ToList() : null;
+            // A queued click must not survive revoked consent or an invalid selection.
+            if (w.ShowDialog()!=true || (elevated && check.IsChecked!=true)) return null;
+            var accepted=list.Where(e=>e.Selected).ToList();
+            return BatchEntry.Consistent(accepted) ? accepted : null;
         }
 
         readonly Window window;

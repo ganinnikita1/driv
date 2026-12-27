@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.2.1.0")]
-[assembly: AssemblyFileVersion("4.2.1.0")]
+[assembly: AssemblyVersion("4.2.2.0")]
+[assembly: AssemblyFileVersion("4.2.2.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope
@@ -125,7 +125,7 @@ namespace DriverScope
             PrepareCatalogs(false);
             Btn("Help").Click += (s,e) => Details.Help(Window, pc);
             Btn("WinSettings").Click += (s,e) => Program.Open(Window, "ms-settings:windowsupdate-optionalupdates");
-            Btn("Oem").Click += (s,e) => Program.Open(Window, supportUrl);
+            Btn("Oem").Click += (s,e) => { if (supportUrl!=null) Program.Open(Window, supportUrl); };
             Btn("Clear").Click += (s,e) => { Query.Clear(); Query.Focus(); };
             Btn("Choose").Click += (s,e) => Menu();
             Query.TextChanged += (s,e) => Filter();
@@ -263,6 +263,12 @@ namespace DriverScope
                 else
                 {
                     pc = null; rows.Clear(); offers.Clear(); Filter();
+                    Text("Pc").Text = "Этот компьютер";
+                    Text("Specs").Text = "";
+                    Text("Specs").ToolTip = Get<Border>("Machine").ToolTip = null;
+                    supportUrl = null;
+                    Btn("Oem").Visibility = Visibility.Collapsed;
+                    Btn("Oem").Content = null;
                     Get<RadioButton>("UpdatesTab").Tag = "–";
                     Get<RadioButton>("DevicesTab").Tag = "–";
                 }

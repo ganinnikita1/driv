@@ -22,6 +22,8 @@ namespace DriverScope
         public string Version { get; set; }
         public string Eula { get; set; }
         public bool Optional { get; set; }
+        internal int Deployment { get; set; }
+        internal bool BrowseOnly { get; set; }
         public long Bytes { get; set; }
     }
 
@@ -83,13 +85,22 @@ namespace DriverScope
                 (int)identity.RevisionNumber == revision;
         }
 
-        private static IEnumerable<object> Candidates(dynamic session)
+        private static IEnumerable<object> Candidates(dynamic session, DriverOffer approved = null,
+                                                      CancellationToken cancel = default(CancellationToken))
         {
             dynamic searcher = session.CreateUpdateSearcher();
-            searcher.Online = true;
+            // A WUA update reports IsInstalled as of the search that returned it.
+            // Re-evaluate the exact revision locally after lengthy user or device checks.
+            string criteria = Criteria;
+            searcher.Online = approved == null;
+            if (approved != null)
+                criteria += " AND UpdateID='" + approved.Id.ToString("D") + "' AND RevisionNumber=" +
+                    approved.Revision.ToString(CultureInfo.InvariantCulture);
             // Retain the system's configured server, including WSUS on managed PCs.
             searcher.IncludePotentiallySupersededUpdates = false;
-            dynamic result = searcher.Search(Criteria);
+            cancel.ThrowIfCancellationRequested();
+            dynamic result = searcher.Search(criteria);
+            cancel.ThrowIfCancellationRequested();
             if ((int)result.ResultCode != Succeeded)
             {
                 dynamic warnings = result.Warnings;
@@ -102,6 +113,7 @@ namespace DriverScope
             int count = updates.Count;
             for (int i = 0; i < count; ++i)
             {
+                cancel.ThrowIfCancellationRequested();
                 dynamic update = updates[i];
                 if (IsCandidate((object)update)) yield return update;
             }
@@ -114,6 +126,8 @@ namespace DriverScope
             // WUA exposes DriverVerDate, but a numeric version is only sometimes present in the title.
             Match version = Regex.Match(title, @"(?:^|\s+-\s+)([0-9]+(?:\.[0-9]+){1,3})\s*$");
             DateTime date = update.DriverVerDate;
+            int deployment = update.DeploymentAction;
+            bool browseOnly = update.BrowseOnly;
             return new DriverOffer
             {
                 Id = Guid.Parse((string)identity.UpdateID),
@@ -127,7 +141,9 @@ namespace DriverScope
                 Date = date.Year > 1900 ? date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "",
                 Version = version.Groups[1].Value,
                 Eula = (bool)update.EulaAccepted ? "" : ((string)update.EulaText ?? ""),
-                Optional = (int)update.DeploymentAction == OptionalInstallation || (bool)update.BrowseOnly,
+                Deployment = deployment,
+                BrowseOnly = browseOnly,
+                Optional = deployment == OptionalInstallation || browseOnly,
                 Bytes = Convert.ToInt64((object)update.MaxDownloadSize, CultureInfo.InvariantCulture)
             };
         }
@@ -155,13 +171,35 @@ namespace DriverScope
                 throw new InvalidOperationException("Сначала перезагрузите компьютер для завершения предыдущих обновлений.");
         }
 
+        // A confirmation applies only to the same driver, target and installation mode.
+        // EulaText normally disappears from the offer after WUA accepts the license.
+        private static object Refresh(object session, DriverOffer approved, bool beforeLicense, CancellationToken cancel)
+        {
+            cancel.ThrowIfCancellationRequested();
+            foreach (dynamic selected in Candidates(session, approved, cancel))
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (!Matches((object)selected,approved.Id,approved.Revision)) continue;
+                var current=Describe((object)selected);
+                if (current.Title==approved.Title && current.Date==approved.Date &&
+                    current.HardwareId==approved.HardwareId && current.ClassName==approved.ClassName &&
+                    current.Manufacturer==approved.Manufacturer && current.Model==approved.Model &&
+                    current.Deployment==approved.Deployment && current.BrowseOnly==approved.BrowseOnly &&
+                    (beforeLicense ? current.Eula==approved.Eula : (bool)selected.EulaAccepted)) return selected;
+                break;
+            }
+            cancel.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Пакет больше недоступен или его условия изменились. Повторите поиск обновлений.");
+        }
+
         private static void CheckResult(string operation, dynamic result, dynamic item)
         {
             int overall = result.ResultCode;
             int individual = item.ResultCode;
-            if (overall == Succeeded && individual == Succeeded) return;
-            int hr = item.HResult;
-            if (hr == 0) hr = result.HResult;
+            int packageCode = item.HResult;
+            int overallCode = result.HResult;
+            if (overall == Succeeded && individual == Succeeded && overallCode>=0 && packageCode>=0) return;
+            int hr = packageCode<0 || (overallCode>=0 && packageCode!=0) ? packageCode : overallCode;
             throw new InvalidOperationException(operation + " не завершена. Код " + Code(hr) +
                 " (WUA " + overall + ", пакет " + individual + "). Проверьте журнал Центра обновления Windows.");
         }
@@ -192,7 +230,7 @@ namespace DriverScope
 
                 // Never accept a package path, title, URL or a stale COM object from the caller.
                 dynamic selected = null;
-                foreach (dynamic update in Candidates((object)session))
+                foreach (dynamic update in Candidates((object)session,null,cancel))
                 {
                     if (Matches((object)update, id, revision))
                     {
@@ -206,12 +244,15 @@ namespace DriverScope
                 bool needsEula = !(bool)selected.EulaAccepted;
                 if (needsEula && string.IsNullOrWhiteSpace(offer.Eula))
                     throw new InvalidOperationException("Не удалось получить лицензионное соглашение. Установка отменена.");
+                cancel.ThrowIfCancellationRequested();
                 if (!confirm(offer)) throw new OperationCanceledException("Установка отменена.");
                 EnsureReady((object)installer, create);
-                if (!IsCandidate((object)selected) || !Matches((object)selected, id, revision))
-                    throw new InvalidOperationException("Состояние пакета изменилось. Повторите поиск обновлений.");
+                selected = Refresh((object)session,offer,true,cancel);
+                EnsureReady((object)installer, create);
                 cancel.ThrowIfCancellationRequested();
                 if (needsEula) selected.AcceptEula();
+                if (!(bool)selected.EulaAccepted)
+                    throw new InvalidOperationException("Windows не подтвердила принятие условий пакета.");
 
                 dynamic batch = create("UpdateColl");
                 batch.Add(selected);
@@ -227,15 +268,22 @@ namespace DriverScope
                         throw new InvalidOperationException("Windows не подтвердила загрузку драйвера.");
                 }
 
-                installer.Updates = batch;
-                installer.AllowSourcePrompts = false;
+                cancel.ThrowIfCancellationRequested();
                 EnsureReady((object)installer, create);
                 status("Проверяем устройство перед установкой…");
+                cancel.ThrowIfCancellationRequested();
                 if (beforeInstall!=null) beforeInstall();
+                cancel.ThrowIfCancellationRequested();
                 // The device check can take time. Recheck WUA after it returns.
                 EnsureReady((object)installer, create);
-                if (!IsCandidate((object)selected) || !Matches((object)selected, id, revision) || !(bool)selected.IsDownloaded)
+                selected = Refresh((object)session,offer,false,cancel);
+                if (!(bool)selected.IsDownloaded)
                     throw new InvalidOperationException("Состояние пакета изменилось. Повторите поиск обновлений.");
+                dynamic installBatch = create("UpdateColl");
+                installBatch.Add(selected);
+                installer.Updates = installBatch;
+                installer.AllowSourcePrompts = false;
+                EnsureReady((object)installer, create);
                 status("Устанавливаем драйвер. Не выключайте компьютер…");
                 cancel.ThrowIfCancellationRequested();
                 dynamic result = installer.Install();

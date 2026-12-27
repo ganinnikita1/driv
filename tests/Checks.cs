@@ -144,7 +144,9 @@ namespace DriverScope
             public Fake CreateUpdateDownloader() {return this;}
             public dynamic Search(string criteria)
             {
-                if (!Online || IncludePotentiallySupersededUpdates || !criteria.Contains("Type='Driver'")) throw new Exception("Search criteria");
+                bool targeted = criteria.Contains(" AND UpdateID='") && criteria.EndsWith("' AND RevisionNumber=20",StringComparison.Ordinal);
+                if (Online==targeted || IncludePotentiallySupersededUpdates || !criteria.Contains("Type='Driver'"))
+                    throw new Exception("Search criteria");
                 return new { ResultCode = SearchCode, Updates = new List<Fake>{new Fake(), this}, Warnings = new List<object>() };
             }
             public void AcceptEula() { Steps += "A"; EulaAccepted = true; }
@@ -174,7 +176,8 @@ namespace DriverScope
 
         internal sealed class Outcome
         {
-            public int ResultCode, HResult = unchecked((int)0x80240016);
+            public int ResultCode;
+            public int HResult { get { return ResultCode==2 ? 0 : unchecked((int)0x80240016); } }
             public bool RebootRequired;
             public Outcome GetUpdateResult(int index) { if (index != 0) throw new Exception(); return this; }
         }
@@ -344,6 +347,12 @@ namespace DriverScope
                 int backup=BackupStressChecks.Run();
                 Console.WriteLine("Passed {0} backup stress checks.",backup);
                 passed+=backup;
+                int states=UpdateFaultChecks.Run();
+                Console.WriteLine("Passed {0} Windows Update fault checks.",states);
+                passed+=states;
+                int transfer=TransferFaultChecks.Run();
+                Console.WriteLine("Passed {0} download fault checks.",transfer);
+                passed+=transfer;
 #endif
                 Console.WriteLine("Passed {0} checks. No system or network operations.", passed);
                 return 0;
