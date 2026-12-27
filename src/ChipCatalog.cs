@@ -32,7 +32,7 @@ namespace DriverScope
         static string ReadPage(string url)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "driv/4.0.0";
+            req.UserAgent = "driv/4.0.1";
             req.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
             req.Timeout = req.ReadWriteTimeout = 7000;
             req.AllowAutoRedirect = false;

@@ -19,11 +19,11 @@
   "fileVersion": "1.0.16",
   "productVersion": "1.0.16",
   "sha256Source": "Calculated at assembly of vendor file, independently checked with Get-FileHash",
-  "driverScopeVersion": "4.0.0.0",
-  "driverScopeSha256": "1BFBADB8CEB41A0DF828002FB03E212FDFE6C64DF30A7ECA2ECECCD15CE226A2",
+  "driverScopeVersion": "4.0.1.0",
+  "driverScopeSha256": "7960D936060BACB88B79C11981FEC6FA8E0A70D0B8D60FB53A5B0F81F1100872",
   "driverScopeMethod": "DriverScope.PackageDownload.Verify(brand,path,sha256)",
   "driverScopeResult": "PASS",
   "driverScopePublisher": "NVIDIA Corporation",
   "driverScopeError": null,
-  "verifiedUtc": "2026-12-27T16:02:25.8080324Z"
+  "verifiedUtc": "2026-12-27T16:24:16.3757317Z"
 }

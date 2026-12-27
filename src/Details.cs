@@ -14,7 +14,6 @@ namespace DriverScope
         readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         readonly Button cancel;
         static Brush BrushFor(string key) { return (Brush)Application.Current.FindResource(key); }
-        static readonly Brush Brown = new SolidColorBrush(Color.FromRgb(151, 81, 10));
 
         Details(Window owner, string title, string name, string caption)
         {
@@ -25,7 +24,7 @@ namespace DriverScope
             };
             var layout = new DockPanel();
             window.Content = layout;
-            var footer = new Border { Background=Brushes.White, Child = buttons, Padding = new Thickness(18,14,22,14), BorderBrush = BrushFor("Line"), BorderThickness = new Thickness(0,1,0,0) };
+            var footer = new Border { Background=BrushFor("Surface"), Child = buttons, Padding = new Thickness(18,14,22,14), BorderBrush = BrushFor("Line"), BorderThickness = new Thickness(0,1,0,0) };
             DockPanel.SetDock(footer, Dock.Bottom); layout.Children.Add(footer);
             body.Margin = new Thickness(26,22,26,20);
             layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
@@ -63,8 +62,8 @@ namespace DriverScope
         void Note(string message)
         {
             if (String.IsNullOrWhiteSpace(message)) return;
-            body.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(255,246,227)), Padding = new Thickness(13,10,13,10),
-                CornerRadius = new CornerRadius(8), Margin = new Thickness(0,8,0,10), Child = new TextBlock { Text = message, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Brown } });
+            body.Children.Add(new Border { Background = BrushFor("Warning"), Padding = new Thickness(13,10,13,10),
+                CornerRadius = new CornerRadius(2), Margin = new Thickness(0,8,0,10), Child = new TextBlock { Text = message, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = BrushFor("WarningText") } });
         }
 
         void Link(string title, string url)
@@ -150,7 +149,7 @@ namespace DriverScope
 
         public static void Help(Window owner, ComputerSnapshot pc)
         {
-            var view = new Details(owner, "Справка", "driv", "Версия 4.0.0    ·    Windows 10 и 11");
+            var view = new Details(owner, "Справка", "driv", "Версия " + typeof(Program).Assembly.GetName().Version.ToString(3) + "    ·    Windows 10 и 11");
             if (pc != null)
             {
                 view.Field("Компьютер", pc.Model);

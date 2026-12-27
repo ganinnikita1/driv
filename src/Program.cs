@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.0.0.0")]
-[assembly: AssemblyFileVersion("4.0.0.0")]
+[assembly: AssemblyVersion("4.0.1.0")]
+[assembly: AssemblyFileVersion("4.0.1.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope
@@ -63,6 +63,7 @@ namespace DriverScope
             System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             app.Resources = (ResourceDictionary)Load("Theme.xaml");
+            Appearance.Initialize();
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("driv.ico"))
             {
                 var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
@@ -116,6 +117,7 @@ namespace DriverScope
             Window.SizeChanged += (s,e) => SizeDashboard(e.NewSize.Width, e.NewSize.Height);
             SizeDashboard(Window.Width,Window.Height);
             Get<Image>("Brand").Source = Program.Icon;
+            Appearance.Attach(Window,Btn("ThemePicker"));
             Btn("Scan").Click += (s,e) => Scan(true);
             Btn("UpdateAll").Click += (s,e) => { if (!online) ScanCore(true,true); else PlanUpdates(null); };
             Btn("Refresh").Click += (s,e) => Scan(false);
@@ -178,7 +180,7 @@ namespace DriverScope
             desk.Margin = new Thickness(content < 830 ? 17 : 29,0,content < 830 ? 17 : 29,0);
             desk.RowDefinitions[0].Height = new GridLength(height < 640 ? 64 : 84);
             Get<Border>("SearchFrame").Width = content < 790 ? 163 : 222;
-            Get<Viewbox>("ComputerArt").Width = content < 780 ? 124 : content < 890 ? 166 : 204;
+            Get<Viewbox>("ComputerArt").Width = content < 780 ? 122 : content < 890 ? 148 : 178;
             Text("Headline").FontSize = content < 890 ? 20 : 23;
             Text("TitleText").FontSize = content < 790 ? 24 : 28;
             Get<Border>("Machine").Visibility = height < 566 ? Visibility.Collapsed : Visibility.Visible;

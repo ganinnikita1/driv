@@ -51,7 +51,7 @@ namespace DriverScope
             const int limit = 2 * 1024 * 1024;
             var request = (HttpWebRequest)WebRequest.Create(Api + path + Region);
             request.Referer = Downloads;
-            request.UserAgent = "driv/4.0.0";
+            request.UserAgent = "driv/4.0.1";
             request.AllowAutoRedirect = false;
             request.Timeout = request.ReadWriteTimeout = 11000;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;

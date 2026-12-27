@@ -19,17 +19,49 @@ namespace DriverScope
             if(!state) throw new Exception(text);
             passed++;
         }
-        static void Render(FrameworkElement element,string name)
+        static void Render(FrameworkElement element,string name,Brush backdrop=null)
         {
             element.UpdateLayout();
             element.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
             int w = (int)element.ActualWidth, h = (int)element.ActualHeight;
             var target=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+            if(backdrop!=null) {
+                var layer=new DrawingVisual();
+                using(var drawing=layer.RenderOpen()) drawing.DrawRectangle(backdrop,null,new Rect(0,0,w,h));
+                target.Render(layer);
+            }
             target.Render(element);
+            if(name=="dark-devices" || name=="dark-compact" || name=="dark-backups")
+                CheckMonochrome(target,name);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(target));
             using(var output=File.Open(name+".png",FileMode.CreateNew)) encoder.Save(output);
             Console.WriteLine("{0} {1} x {2}",name,w,h);
+        }
+        static void CheckMonochrome(RenderTargetBitmap image,string name)
+        {
+            int stride=image.PixelWidth*4, total=image.PixelWidth*image.PixelHeight;
+            var pixels=new byte[total*4];
+            image.CopyPixels(pixels,stride,0);
+            int black=0, dark=0, light=0, colored=0, longest=0;
+            for(int y=0;y<image.PixelHeight;y++) {
+                int run=0;
+                for(int i=y*stride;i<(y+1)*stride;i+=4) {
+                    int b=pixels[i], g=pixels[i+1], r=pixels[i+2];
+                    int low=Math.Min(r,Math.Min(g,b)), high=Math.Max(r,Math.Max(g,b));
+                    if(pixels[i+3]==255 && high<=3) black++;
+                    if(pixels[i+3]==255 && high<=48) dark++;
+                    if(low>=180) light++;
+                    // Allow small channel differences and isolated subpixel fringes on text.
+                    if(high-low>10) { colored++; longest=Math.Max(longest,++run); }
+                    else run=0;
+                }
+            }
+            Console.WriteLine("{0}: colored {1}/{2} ({3:P4}), black {4:P1}, light {5:P1}",
+                name,colored,total,(double)colored/total,(double)black/total,(double)light/total);
+            Check(colored<=total/1000 && longest<6,name+" contains color accents");
+            Check(black>total/12 && dark>total/2,name+" needs a black background");
+            Check(light>total/200,name+" missing bright foreground elements");
         }
         static Device Sample(string name,string type,string cat,string vendor,string version,string date,int code=0)
         {
@@ -37,10 +69,161 @@ namespace DriverScope
                 Version=version,Date=date, Inf=version==""?"":"sample.inf", ErrorCode=code, Id="DEMO\\"+name,
                 HardwareIds=new[]{"MOCK\\"+name},CompatibleIds=new string[0], Signed=code==0};
         }
+        static Color Solid(Brush brush)
+        {
+            var solid=brush as SolidColorBrush;
+            if(solid==null) throw new Exception("Expected a solid colour, got "+brush);
+            return solid.Color;
+        }
+        static double Linear(byte value)
+        {
+            double s=value/255.0;
+            return s<=0.04045 ? s/12.92 : Math.Pow((s+0.055)/1.055,2.4);
+        }
+        static double Luminance(Color color)
+        {
+            return 0.2126*Linear(color.R)+0.7152*Linear(color.G)+0.0722*Linear(color.B);
+        }
+        static void Contrast(Brush text,Brush fill,string label)
+        {
+            Color fg=Solid(text), bg=Solid(fill);
+            double a=Luminance(fg), b=Luminance(bg);
+            double ratio=(Math.Max(a,b)+0.05)/(Math.Min(a,b)+0.05);
+            Check(fg.A==255 && bg.A==255 && ratio>=4.5,
+                String.Format("{0} contrast {1:F2} ({2} on {3})",label,ratio,fg,bg));
+        }
+        static Border Card(DependencyObject child)
+        {
+            for(var p=VisualTreeHelper.GetParent(child);p!=null;p=VisualTreeHelper.GetParent(p))
+                if(p is Border) return (Border)p;
+            throw new Exception("Missing card for "+child);
+        }
+        static IEnumerable<TextBlock> Labels(DependencyObject root)
+        {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++) {
+                var child=VisualTreeHelper.GetChild(root,i);
+                if(child is TextBlock) yield return (TextBlock)child;
+                else foreach(var label in Labels(child)) yield return label;
+            }
+        }
+        static void CheckRow(ListBox list,int index,string name)
+        {
+            var row=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(index);
+            Check(row!=null && row.IsVisible,"visible row "+name);
+            var fill=((Border)row.Template.FindName("Bg",row)).Background;
+            var label=Labels(row).First(t=>t.Text==name);
+            Contrast(label.Foreground,fill,name);
+        }
+        static void CheckTheme(Window win,bool dark)
+        {
+            win.UpdateLayout();
+            win.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+            var page=(Brush)win.FindResource("Page");
+            var surface=(Brush)win.FindResource("Surface");
+            var list=(ListBox)win.FindName("Rows");
+            var card=Card(list);
+            var search=(TextBox)win.FindName("SearchBox");
+            var frame=(Border)win.FindName("SearchFrame");
+            var tab=(RadioButton)win.FindName("DevicesTab");
+            var picker=(Button)win.FindName("ThemePicker");
+            Check(picker!=null && picker.IsVisible && picker.IsEnabled && picker.ActualHeight>0,"theme picker available");
+            Check((string)picker.CommandParameter==(dark?"\uE708":"\uE706"),"theme picker glyph");
+            Check(Solid(((Grid)win.Content).Background)==Solid(page) && Solid(win.Background)==Solid(page),"window palette");
+            Check(dark ? Luminance(Solid(page))<0.15 : Luminance(Solid(page))>0.75,"page brightness");
+            Check(Solid(card.Background)==Solid(surface) && Solid(card.BorderBrush)==Solid((Brush)win.FindResource("Line")),"list card palette");
+            Check(dark ? Luminance(Solid(surface))<0.2 : Luminance(Solid(surface))>0.75,"card brightness");
+            Contrast((Brush)win.FindResource("Ink"),page,"main text");
+            Contrast((Brush)win.FindResource("Sub"),surface,"secondary text");
+            Contrast((Brush)win.FindResource("Blue"),surface,"links");
+            Contrast(((TextBlock)win.FindName("TitleText")).Foreground,page,"dashboard title");
+            Contrast(search.Foreground,frame.Background,"search text");
+            Check(tab.IsChecked==true && list.IsVisible && search.IsVisible,"active devices view");
+            Contrast(tab.Foreground,tab.Background,"selected navigation item");
+            CheckRow(list,0,((DeviceRow)list.Items[0]).Item.Name);
+        }
+        static void DarkBackups(Window owner,List<Device> samples)
+        {
+            // Load only the view. Constructing BackupView would read the user's backup store.
+            var dialog=(Window)Program.Load("Backups.xaml");
+            dialog.Owner=owner;
+            dialog.WindowStartupLocation=WindowStartupLocation.Manual;
+            dialog.Left=dialog.Top=-16000;
+            dialog.ShowActivated=false;
+            dialog.ShowInTaskbar=false;
+            var list=(ListBox)dialog.FindName("Records");
+            list.ItemsSource=samples.Take(4).Select((d,i)=>new BackupRecord {
+                Name=d.Name, DeviceId=d.Id, Provider=d.Provider, Version=d.Version, Date=d.Date,
+                Inf="oem"+(17+i)+".inf", Created=new DateTime(2025,5,21,15,32,0).AddMinutes(-i)
+            }).ToList();
+            list.SelectedIndex=0;
+            ((TextBlock)dialog.FindName("Status")).Text="Перед заменой driv сохраняет пакет в вашем профиле Windows и проверяет его файлы.";
+            ((TextBlock)dialog.FindName("Choice")).Text="Эта версия уже установлена.";
+            ((Button)dialog.FindName("Restore")).IsEnabled=false;
+            try {
+                dialog.Show();
+                Render((FrameworkElement)dialog.Content,"dark-backups",dialog.Background);
+                Check(Luminance(Solid(dialog.Background))<0.15,"dark backup window");
+                Check(Solid(Card(list).Background)==Solid((Brush)dialog.FindResource("Surface")),"backup card");
+                var query=(TextBox)dialog.FindName("Query");
+                Contrast(query.Foreground,Card(query).Background,"backup search");
+                CheckRow(list,1,samples[1].Name);
+            } finally { dialog.Close(); }
+        }
+        static void ThemeChanges(Window win,List<Device> devices)
+        {
+            var root=(Grid)win.Content;
+            var list=(ListBox)win.FindName("Rows");
+            var search=(TextBox)win.FindName("SearchBox");
+            var updates=(RadioButton)win.FindName("UpdatesTab");
+            var devicesTab=(RadioButton)win.FindName("DevicesTab");
+            var initial=Solid(root.Background);
+            win.Width=1196; win.Height=834;
+            search.Text="23.110";
+            // Use the ordinary menu and change the preference in memory only.
+            var picker=(Button)win.FindName("ThemePicker");
+            var menu=Appearance.Menu(picker,Appearance.Choose);
+            Check(menu.Items.Count==3 && ((MenuItem)menu.Items[1]).IsChecked,"light mode marked");
+            ((MenuItem)menu.Items[2]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check((string)picker.Tag=="Тёмная","dark theme label");
+            Check(search.Text=="23.110" && list.Items.Count==1,"dark switch preserves search");
+            CheckTheme(win,true);
+            search.Clear();
+            var busy=(ProgressBar)win.FindName("Busy");
+            busy.Visibility=Visibility.Visible;
+            win.UpdateLayout();
+            Check(((FrameworkElement)busy.Template.FindName("Marquee",busy)).IsVisible,"progress visible");
+            busy.Visibility=Visibility.Collapsed;
+            System.Windows.Input.Keyboard.ClearFocus();
+            Render(root,"dark-devices");
+            Check(list.Items.Count==devices.Count && ((TextBlock)win.FindName("Placeholder")).IsVisible,"dark search cleared");
+            DarkBackups(win,devices);
+            win.Width=790; win.Height=540;
+            Render(root,"dark-compact");
+            Check(root.ColumnDefinitions[0].ActualWidth==82 && search.ActualWidth>80,"dark compact layout");
+            CheckTheme(win,true);
+            search.Text="Realtek";
+            Check(list.Items.Count==2,"dark search results");
+            updates.IsChecked=true;
+            menu=Appearance.Menu(picker,Appearance.Choose);
+            Check(((MenuItem)menu.Items[2]).IsChecked,"dark mode marked");
+            ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            win.UpdateLayout();
+            Check(updates.IsChecked==true && ((ScrollViewer)win.FindName("Updates")).IsVisible && !list.IsVisible,"light switch preserves tab");
+            Check(Solid(root.Background)==initial,"light background restored, initial="+initial+" final="+Solid(root.Background));
+            devicesTab.IsChecked=true;
+            Check(search.Text=="Realtek" && list.Items.Count==2,"light switch preserves search");
+            search.Clear();
+            CheckTheme(win,false);
+            menu=Appearance.Menu(picker,Appearance.Choose);
+            ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check((string)picker.Tag=="Система","follow Windows");
+            Appearance.Choose("Light");
+        }
         [STAThread] static int Main()
         {
             try {
                 Program.Setup();
+                Appearance.Choose("Light");
                 var devices = new List<Device> {
                     Sample("NVIDIA GeForce RTX 4060 Laptop GPU","Display","Видеоадаптеры","NVIDIA","32.0.15.7283","18.03.2025"),
                     Sample("Intel® Wi-Fi 6E AX211 160MHz","Net","Сетевые адаптеры","Intel","23.110.0.5","28.01.2025"),
@@ -94,6 +277,7 @@ namespace DriverScope
                     }
                     if(width==790) Render(root,"compact");
                 }
+                ThemeChanges(win,devices);
                 devices.Add(Sample("USB-контроллер","USB","Контроллеры USB","","","",28));
                 win.Width=1070;win.Height=685;
                 board.Display(pc,new List<DriverOffer>());

@@ -194,7 +194,7 @@ namespace DriverScope
                     details.Children.Add(new TextBox {Text=entry.Windows.Offer.Eula,TextWrapping=TextWrapping.Wrap,Height=126,Padding=new Thickness(7),
                         IsReadOnly=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
                 grid.Children.Add(details);
-                body.Children.Add(new Border { Background=Brushes.White,BorderBrush=Ink("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(14),
+                body.Children.Add(new Border { Background=Ink("Surface"),BorderBrush=Ink("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(2),
                     Padding=new Thickness(15,12,14,7),Margin=new Thickness(0,9,0,0),Child=grid });
             }
             if (list.Count==0) body.Children.Add(Label("Проверенные источники не предложили подходящих драйверов.",14,false,"Sub"));

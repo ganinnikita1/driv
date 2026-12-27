@@ -1,42 +1,39 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="driv" Width="1196" Height="834" MinWidth="774" MinHeight="509"
-        WindowStartupLocation="CenterScreen" Background="#FAFAFC">
-    <Grid x:Name="Shell" Background="#FAFAFC">
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Page}">
+    <Grid x:Name="Shell" Background="{DynamicResource Page}">
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideWidth" Width="228"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Border BorderBrush="#1900001A" BorderThickness="0,0,1,0">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint=".5,1">
-                    <GradientStop Color="#F3F4FA"/><GradientStop Color="#EDF0F7" Offset=".45"/><GradientStop Color="#E9EBF4" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.Background>
+        <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
             <Grid Margin="13,0">
                 <Grid.RowDefinitions><RowDefinition Height="84"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="9,0,0,0">
                     <Image x:Name="Brand" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="driv"/>
-                    <TextBlock Text="driv" Style="{StaticResource SidebarText}" FontSize="28" FontWeight="Bold" Margin="10,0,0,2"/>
+                    <TextBlock Text="driv" Style="{StaticResource SidebarText}" FontSize="30" FontWeight="Bold" Margin="10,0,0,2"/>
+                    <Rectangle Height="17" Width="55" Margin="15,0,0,0" Fill="{StaticResource RulePattern}" Visibility="{Binding Visibility,ElementName=MachineLabels}"/>
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="Обзор" Style="{StaticResource Section}"/>
+                        <TextBlock Text="ОБЗОР" Style="{StaticResource Section}"/>
                         <RadioButton x:Name="DevicesTab" GroupName="View" IsChecked="True" Style="{StaticResource Tab}" Tag="–" Content="Устройства" ToolTip="Устройства" CommandParameter="&#xE770;"/>
                         <RadioButton x:Name="UpdatesTab" GroupName="View" Style="{StaticResource Tab}" Tag="–" Content="Обновления" ToolTip="Обновления Windows" CommandParameter="&#xE895;"/>
                         <RadioButton x:Name="VendorsTab" GroupName="View" Style="{StaticResource Tab}" Tag="–" Content="Производители" ToolTip="Производители" CommandParameter="&#xE774;"/>
-                        <TextBlock Text="Инструменты" Style="{StaticResource Section}" Margin="12,26,0,7"/>
+                        <TextBlock Text="ИНСТРУМЕНТЫ" Style="{StaticResource Section}" Margin="12,20,0,7"/>
                         <Button x:Name="History" Content="Резервные копии" CommandParameter="&#xE81C;" Style="{StaticResource SideAction}" ToolTip="Резервные копии и восстановление" IsEnabled="False"/>
                         <Button x:Name="Save" Content="Сохранить отчёт" CommandParameter="&#xE74E;" Style="{StaticResource SideAction}" ToolTip="Сохранить отчёт в CSV" IsEnabled="False"/>
+                        <Button x:Name="ThemePicker" Style="{StaticResource SideAction}" Content="Оформление" CommandParameter="&#xE708;" ToolTip="Оформление"/>
                         <Button x:Name="Help" Style="{StaticResource SideAction}" Content="Справка" CommandParameter="&#xE9CE;" ToolTip="О программе и источниках" AutomationProperties.Name="Справка"/>
                     </StackPanel>
                 </ScrollViewer>
-                <Border Grid.Row="2" x:Name="Machine" Padding="6,17,6,21" BorderBrush="#18000012" BorderThickness="0,1,0,0">
+                <Border Grid.Row="2" x:Name="Machine" Padding="6,17,6,21" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                        <Border CornerRadius="11" Width="36" Height="36" Background="#CCFFFFFF" BorderBrush="#11000000" BorderThickness="1" ToolTip="{Binding Text,ElementName=Specs}">
-                            <TextBlock Style="{StaticResource Symbol}" Text="&#xE7F8;" Foreground="#525965" FontSize="20"/>
+                        <Border CornerRadius="2" Width="36" Height="36" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" ToolTip="{Binding Text,ElementName=Specs}">
+                            <TextBlock Style="{StaticResource Symbol}" Text="&#xE7F8;" Foreground="{DynamicResource Sub}" FontSize="20"/>
                         </Border>
                         <StackPanel x:Name="MachineLabels" Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
                             <TextBlock x:Name="Pc" Text="Этот компьютер" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
-                            <TextBlock x:Name="Specs" Text="Windows" Foreground="{StaticResource Sub}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="Specs" Text="Windows" Foreground="{DynamicResource Sub}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -46,22 +43,22 @@
             <Grid.RowDefinitions><RowDefinition Height="84"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="46"/></Grid.RowDefinitions>
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="TitleText" Text="Устройства" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <DockPanel Margin="0,0,20,0" VerticalAlignment="Center"><TextBlock x:Name="TitleText" Text="Устройства" FontSize="28" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><Rectangle Margin="16,0,0,0" Height="17" Fill="{StaticResource RulePattern}"/></DockPanel>
                 <StackPanel Grid.Column="1" x:Name="Filters" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border x:Name="SearchFrame" CornerRadius="11" BorderThickness="1" Height="36" Margin="0,0,10,0" Width="222">
+                    <Border x:Name="SearchFrame" CornerRadius="2" BorderThickness="1" Height="36" Margin="0,0,10,0" Width="222">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="#EEEEF2"/><Setter Property="BorderBrush" Value="#08000000"/>
+                                <Setter Property="Background" Value="{DynamicResource Field}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
                                 <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                    <Setter Property="BorderBrush" Value="#2488F0"/><Setter Property="Background" Value="White"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Focus}"/><Setter Property="Background" Value="{DynamicResource Surface}"/>
                                 </Trigger></Style.Triggers>
                             </Style>
                         </Border.Style>
                         <Grid>
-                            <TextBlock Text="&#xE721;" Style="{StaticResource Symbol}" HorizontalAlignment="Left" Foreground="{StaticResource Sub}" Margin="12,0,0,0" FontSize="15"/>
-                            <TextBlock x:Name="Placeholder" Text="Поиск устройств" IsHitTestVisible="False" Foreground="#65656E" Margin="35,0,0,0" VerticalAlignment="Center" FontSize="13"/>
+                            <TextBlock Text="&#xE721;" Style="{StaticResource Symbol}" HorizontalAlignment="Left" Foreground="{DynamicResource Sub}" Margin="12,0,0,0" FontSize="15"/>
+                            <TextBlock x:Name="Placeholder" Text="Поиск устройств" IsHitTestVisible="False" Foreground="{DynamicResource Sub}" Margin="35,0,0,0" VerticalAlignment="Center" FontSize="13"/>
                             <TextBox x:Name="SearchBox" Background="Transparent" BorderThickness="0" Margin="32,0,26,0" VerticalContentAlignment="Center"
-                                FontSize="13" Foreground="{StaticResource Ink}" AutomationProperties.Name="Поиск устройств, версий, поставщиков и ИД"/>
+                                FontSize="13" Foreground="{DynamicResource Ink}" AutomationProperties.Name="Поиск устройств, версий, поставщиков и ИД"/>
                             <Button x:Name="Clear" Width="26" Height="28" Padding="0" Style="{StaticResource Link}" HorizontalAlignment="Right"
                                 ToolTip="Очистить" AutomationProperties.Name="Очистить" Visibility="Collapsed">
                                 <TextBlock Text="&#xE711;" Style="{StaticResource Symbol}" FontSize="12"/>
@@ -70,73 +67,60 @@
                     </Border>
                     <Button x:Name="Choose" Height="36" Padding="13,0" MinWidth="156" ToolTip="Фильтр по состоянию и категории">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE71C;" Style="{StaticResource Symbol}" Foreground="{StaticResource Blue}" FontSize="14" Margin="0,0,8,0"/>
+                            <TextBlock Text="&#xE71C;" Style="{StaticResource Symbol}" Foreground="{DynamicResource Blue}" FontSize="14" Margin="0,0,8,0"/>
                             <TextBlock x:Name="FilterName" Text="Подключённые" TextTrimming="CharacterEllipsis" MaxWidth="125"/>
                             <TextBlock Text="&#xE70D;" Style="{StaticResource Symbol}" FontSize="10" Margin="10,0,0,0"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
-            <Border Grid.Row="1" CornerRadius="21" Margin="0,0,0,20" MinHeight="144" BorderBrush="#100041A2" BorderThickness="1">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,.35">
-                        <GradientStop Color="#D2E7FF"/><GradientStop Color="#E6F3FF" Offset=".36"/>
-                        <GradientStop Color="#EDF0FF" Offset=".74"/><GradientStop Color="#E7E1FC" Offset="1"/>
-                    </LinearGradientBrush>
-                </Border.Background>
+            <Border Grid.Row="1" CornerRadius="2" Margin="0,0,0,20" MinHeight="144" BorderBrush="{DynamicResource HeroEdge}" BorderThickness="1" Background="{DynamicResource Hero}">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Viewbox x:Name="ComputerArt" Width="204" Margin="10,0,12,0" IsHitTestVisible="False">
-                        <Canvas Width="220" Height="156">
-                            <Ellipse Width="212" Height="15" Canvas.Left="4" Canvas.Top="128">
-                                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#59486792"/><GradientStop Color="#00496795" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
-                            </Ellipse>
-                            <Rectangle Canvas.Left="26" Canvas.Top="21" Width="168" Height="108" RadiusX="8" RadiusY="8" Stroke="#777F8D" StrokeThickness=".8" Fill="#C0C6CE"/>
-                            <Rectangle Canvas.Left="27.3" Canvas.Top="22.2" Width="165.4" Height="106.5" RadiusX="7" RadiusY="7" Fill="#181C26"/>
-                            <Canvas Width="158" Height="99" Canvas.Top="26" Canvas.Left="31">
-                                <Canvas.Clip><RectangleGeometry Rect="0,0,158,99" RadiusX="4" RadiusY="4"/></Canvas.Clip>
-                                <Rectangle Width="158" Height="99">
-                                    <Rectangle.Fill><LinearGradientBrush StartPoint=".96,.1" EndPoint="0,1"><GradientStop Color="#CDC4FF"/><GradientStop Color="#A0DCFF" Offset=".48"/><GradientStop Color="#148CF9" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
-                                </Rectangle>
-                                <Path Data="M-1,36 C25,69 41,81 72,40 C97,7 124,6 163,25 L163,105 L-1,105Z">
-                                    <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".22,.9"><GradientStop Color="#B8F4FF"/><GradientStop Color="#45B9FF" Offset=".48"/><GradientStop Color="#135CF7" Offset="1"/></LinearGradientBrush></Path.Fill>
-                                </Path>
-                                <Path Data="M-4,89 C44,112 62,59 100,27 C125,6 143,14 165,17 L165,103 L-4,103 Z">
-                                    <Path.Fill><LinearGradientBrush StartPoint=".2,.52" EndPoint=".88,.85"><GradientStop Color="#1C66FC"/><GradientStop Color="#1533B4" Offset=".6"/><GradientStop Color="#443BCD" Offset="1"/></LinearGradientBrush></Path.Fill>
-                                </Path>
-                                <Path Data="M-5,106 C13,87 29,39 60,31 C87,23 112,48 162,12 L162,103Z">
-                                    <Path.Fill><LinearGradientBrush StartPoint=".32,.1" EndPoint=".58,.87"><GradientStop Color="#F3EDFF"/><GradientStop Color="#ADA9FF" Offset=".22"/><GradientStop Color="#495AF4" Offset=".64"/><GradientStop Color="#1D24A7" Offset="1"/></LinearGradientBrush></Path.Fill>
-                                </Path>
-                                <Path Data="M-9,107 C33,88 57,14 92,41 C112,56 97,83 162,57 L162,108Z">
-                                    <Path.Fill><LinearGradientBrush StartPoint=".55,.03" EndPoint=".7,.82"><GradientStop Color="#CF96FF"/><GradientStop Color="#7756FE" Offset=".36"/><GradientStop Color="#3533D9" Offset=".78"/><GradientStop Color="#121B87" Offset="1"/></LinearGradientBrush></Path.Fill>
-                                </Path>
-                                <Path Data="M-3,105 C38,87 43,44 81,37 C120,30 129,19 165,-5 L165,105Z">
-                                    <Path.Fill><LinearGradientBrush StartPoint=".65,.1" EndPoint=".74,.95"><GradientStop Color="#E3F8FF"/><GradientStop Color="#6BD3FF" Offset=".33"/><GradientStop Color="#026AF4" Offset=".62"/><GradientStop Color="#102794" Offset="1"/></LinearGradientBrush></Path.Fill>
-                                </Path>
-                                <Path Data="M6,106 C54,79 40,51 87,36 C68,54 78,92 120,105Z">
-                                    <Path.Fill><LinearGradientBrush StartPoint=".08,.08" EndPoint=".88,.94"><GradientStop Color="#CDF5FF"/><GradientStop Color="#5295FF" Offset=".5"/><GradientStop Color="#2140DE" Offset="1"/></LinearGradientBrush></Path.Fill>
-                                </Path>
-                                <Rectangle Canvas.Left="68" Canvas.Top="-3" RadiusX="2" RadiusY="2" Width="22" Height="7" Fill="#181C26"/>
-                            </Canvas>
-                            <Path Data="M8,127 L212,127 L212,130 Q211,134 199,134 L21,134 Q9,134 8,130Z" Stroke="#7F8692" StrokeThickness=".5">
-                                <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#818A98"/><GradientStop Color="#F5FAFF" Offset=".04"/><GradientStop Color="#ABB4C4" Offset=".12"/>
-                                    <GradientStop Color="#E7EDF6" Offset=".5"/><GradientStop Color="#A3ADBB" Offset=".9"/><GradientStop Color="#FFFFFF" Offset=".97"/><GradientStop Color="#757F8D" Offset="1"/>
-                                </LinearGradientBrush></Path.Fill>
-                            </Path>
-                            <Path Data="M8,130 L212,130 Q210,135 198,134 L20,134 Q10,134 8,130" Fill="#50727A89"/>
-                            <Path Data="M90,127 L130,127 Q130,130 126,130 L94,130 Q90,130 90,127" Fill="#72798B"/>
+                    <Viewbox x:Name="ComputerArt" Width="184" Margin="9,0,9,0" IsHitTestVisible="False">
+                        <Canvas Width="96" Height="71" RenderOptions.EdgeMode="Aliased">
+                            <Canvas.Resources>
+                                <DrawingBrush x:Key="Dither" TileMode="Tile" Viewport="0,0,2,2" ViewportUnits="Absolute" Stretch="None">
+                                    <DrawingBrush.Drawing>
+                                        <GeometryDrawing Brush="#828282" Geometry="M0,0h1v1h-1z M1,1h1v1h-1z"/>
+                                    </DrawingBrush.Drawing>
+                                </DrawingBrush>
+                            </Canvas.Resources>
+                            <Path Fill="{DynamicResource Sub}" Data="M 2,51 h89 v1 H2Z M11,47h6v1h-6Z M79,47h4v1h-4Z"/>
+                            <Path Fill="{StaticResource Dither}" Data="M 12,52 H86 V55 H12Z M 17,55 H81 V59 H17Z M 25,59 H75 V65 H25Z"/>
+                            <Path Fill="#080808" Data="M25,6H65V7H67V9H68V48H66V52H64V54H25V52H23V49H21V9H22V7H25Z"/>
+                            <Path Fill="#AAAAAA" Data="M25,5H64V6H66V8H67V48H65V50H63V52H25V50H23V48H22V8H23V6H25Z"/>
+                            <Path Fill="#F4F4F4" Data="M25,5H63V6H65V47H23V7H25Z"/>
+                            <Path Fill="#DCDCDC" Data="M25,7H64V46H24V8H25Z"/>
+                            <Path Fill="{StaticResource Dither}" Data="M65,8H67V47H65Z M25,49H63V51H25Z"/>
+                            <Path Fill="#FFFFFF" Data="M28,10H60V11H62V13H63V34H61V36H28V35H26V33H25V12H26V10Z"/>
+                            <Path Fill="#747474" Data="M28,9H60V10H62V12H63V33H61V35H28V34H26V32H25V11H26V9Z"/>
+                            <Path Fill="#0A0A0A" Data="M29,11H59V12H61V14H62V32H60V34H29V33H27V31H26V14H27V12H29Z"/>
+                            <Path Fill="#222222" Data="M29,12H59V13H60V14H61V20H60V17H58V16H30V17H28V22H27V15H28V13H29Z"/>
+                            <Path Fill="#EFEFEF" Data="M36,17H38V21H36Z M51,17H53V21H51Z M44,17H45V23H43V24H41V22H44Z M35,24H37V26H39V27H49V26H51V24H53V27H51V28H49V29H39V28H37V27H35Z"/>
+                            <Path Fill="#FFFFFF" Data="M45,41H61V42H45Z M27,39H31V43H27Z"/>
+                            <Path Fill="#1A1A1A" Data="M45,39H61V41H45Z M27,39H30V42H27Z M61,43H62V44H61Z M24,47H65V48H24Z"/>
+                            <Path Fill="{DynamicResource Ink}" Data="M67,44H74V45H77V47H79V54H78V47H76V46H74V45H67Z"/>
+                            <Path Fill="#161616" Data="M76,53H82V54H84V57H85V62H83V63H76V62H74V56H75V54H76Z"/>
+                            <Path Fill="#C7C7C7" Data="M76,54H82V55H83V57H84V61H76V60H75V56H76Z"/>
+                            <Path Fill="#FFFFFF" Data="M76,54H82V56H76Z M76,57H83V58H76Z"/>
+                            <Path Fill="#111111" Data="M19,55H68V57H70V60H72V65H15V60H17V57H19Z"/>
+                            <Path Fill="#EEEEEE" Data="M20,55H67V57H69V60H71V63H16V60H18V57H20Z"/>
+                            <Path Fill="#858585" Data="M16,62H71V64H16Z M21,56H66V58H68V61H19V59H20V57H21Z"/>
+                            <Path Fill="#FAFAFA" Data="M21,57H66V58H21Z M20,59H67V60H20Z M33,60H52V61H33Z"/>
+                            <Path Fill="#454545" Data="M24,56h1v4h-1z M28,56h1v4h-1z M32,56h1v4h-1z M36,56h1v4h-1z M40,56h1v4h-1z M44,56h1v4h-1z M48,56h1v4h-1z M52,56h1v4h-1z M56,56h1v4h-1z M60,56h1v4h-1z M64,56h1v4h-1z"/>
+                            <Path Fill="{DynamicResource Ink}" Data="M11,18h1v3h3v1h-3v3h-1v-3H8v-1h3Z M80,8h1v3h3v1h-3v3h-1v-3h-3v-1h3Z M75,29h1v2h2v1h-2v2h-1v-2h-2v-1h2Z M16,34h1v1h-1Z M84,21h1v1h-1Z M13,11h1v1h-1Z"/>
                         </Canvas>
                     </Viewbox>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,15,12,15">
-                        <TextBlock x:Name="Headline" Text="Определяем устройства…" Foreground="#151B33" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="Hint" Text="Читаем сведения о драйверах на этом компьютере." FontSize="14" LineHeight="21" TextWrapping="Wrap" Foreground="#434C62" Margin="0,7,0,0"/>
+                        <TextBlock x:Name="Headline" Text="Определяем устройства…" Foreground="{DynamicResource HeroTitle}" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="Hint" Text="Читаем сведения о драйверах на этом компьютере." FontSize="14" LineHeight="21" TextWrapping="Wrap" Foreground="{DynamicResource HeroText}" Margin="0,7,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,14,22,14">
                         <Button x:Name="Scan" Style="{StaticResource Primary}" MinWidth="196" Height="40" IsEnabled="False">
                             <TextBlock x:Name="ScanLabel" Text="Найти обновления" FontSize="14"/>
                         </Button>
-                        <Button x:Name="UpdateAll" Height="39" Margin="0,9,0,0" Foreground="#005CC5" Background="#DFFFFFFF" BorderBrush="#11005098"
+                        <Button x:Name="UpdateAll" Height="39" Margin="0,9,0,0" Foreground="{DynamicResource HeroLink}" Background="{DynamicResource HeroButton}" BorderBrush="{DynamicResource HeroEdge}"
                                 ToolTip="Проверить и выбрать пакеты перед установкой" IsEnabled="False">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource Symbol}" Text="&#xE896;" Margin="0,0,9,0" FontSize="15"/>
@@ -145,14 +129,14 @@
                         </Button>
                     </StackPanel>
                     <ProgressBar Grid.ColumnSpan="3" x:Name="Busy" Height="3" IsIndeterminate="True" Margin="22,0,22,0" VerticalAlignment="Bottom"
-                                 Background="#CAD9FF" Foreground="#007AFF" BorderThickness="0"/>
+                                 Background="{DynamicResource ProgressTrack}" Foreground="{DynamicResource Focus}" BorderThickness="0"/>
                 </Grid>
             </Border>
-            <Border Grid.Row="2" Background="White" CornerRadius="17" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="0,5">
+            <Border Grid.Row="2" Background="{DynamicResource Surface}" CornerRadius="2" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="0,5">
                 <Grid>
                     <Grid x:Name="AllDevices" Margin="0,0,0,3">
                     <Grid.RowDefinitions><RowDefinition Height="39"/><RowDefinition/></Grid.RowDefinitions>
-                    <Border Background="Transparent" BorderBrush="#EAEAEE" BorderThickness="0,0,0,1">
+                    <Border Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
                         <Grid Margin="19,0,31,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="145"/><ColumnDefinition Width="114"/><ColumnDefinition Width="129"/><ColumnDefinition Width="14"/>
@@ -173,51 +157,60 @@
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="145"/><ColumnDefinition Width="114"/><ColumnDefinition Width="129"/><ColumnDefinition Width="14"/>
                             </Grid.ColumnDefinitions>
                                     <Grid Margin="0,0,15,0" ToolTip="{Binding Item.Category}">
-                                        <Border HorizontalAlignment="Left" Width="36" Height="36" CornerRadius="10">
-                                            <Border.Background>
-                                                <LinearGradientBrush StartPoint="0,0" EndPoint=".15,1">
-                                                    <GradientStop Color="{Binding Tint}"/><GradientStop Color="{Binding Ink}" Offset="1"/>
-                                                </LinearGradientBrush>
-                                            </Border.Background>
-                                            <TextBlock Style="{StaticResource Symbol}" Text="{Binding Icon}" Foreground="White" FontSize="19"/>
+                                        <Border HorizontalAlignment="Left" Width="36" Height="36" CornerRadius="2" Background="{DynamicResource IconTile}" BorderThickness="1" BorderBrush="{DynamicResource IconEdge}">
+                                            <TextBlock Style="{StaticResource Symbol}" Text="{Binding Icon}" Foreground="{DynamicResource Ink}" FontSize="18"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center" Margin="49,0,0,0">
                                             <TextBlock Text="{Binding Item.Name}" TextTrimming="CharacterEllipsis" FontSize="14" FontWeight="SemiBold" ToolTip="{Binding Item.Name}"/>
-                                            <TextBlock Text="{Binding Subtitle}" Foreground="{StaticResource Sub}" Margin="0,2,0,0" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subtitle}"/>
+                                            <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource Sub}" Margin="0,2,0,0" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subtitle}"/>
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Grid.Column="1" Text="{Binding Version}" Style="{StaticResource Cell}" ToolTip="{Binding Version}"/>
                                     <TextBlock Grid.Column="2" Text="{Binding Date}" Style="{StaticResource Cell}"/>
-                                    <Border Grid.Column="3" Background="{Binding StatusFill}" CornerRadius="14" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="10,5">
+                                    <Border Grid.Column="3" x:Name="Badge" Background="{DynamicResource Healthy}" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="9,5">
                                         <StackPanel Orientation="Horizontal">
-                                            <Ellipse Fill="{Binding Dot}" Height="7" Width="7" Margin="0,1,7,0"/>
-                                            <TextBlock Text="{Binding Label}" Foreground="{Binding Color}" FontSize="12" FontWeight="SemiBold"/>
+                                            <Rectangle Fill="{Binding Foreground,ElementName=BadgeLabel}" Height="6" Width="6" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding Label}" x:Name="BadgeLabel" Foreground="{DynamicResource HealthyText}" FontSize="12" FontWeight="Bold"/>
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock Grid.Column="4" Style="{StaticResource Symbol}" Foreground="#A1A1AB" Text="&#xE76C;" FontSize="12"/>
+                                    <TextBlock Grid.Column="4" Style="{StaticResource Symbol}" Foreground="{DynamicResource Sub}" Text="&#xE76C;" FontSize="12"/>
                                 </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding StatusTone}" Value="Muted">
+                                        <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Muted}"/>
+                                        <Setter TargetName="BadgeLabel" Property="Foreground" Value="{DynamicResource MutedText}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
+                                        <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Warning}"/>
+                                        <Setter TargetName="BadgeLabel" Property="Foreground" Value="{DynamicResource WarningText}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusTone}" Value="Notice">
+                                        <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Notice}"/>
+                                        <Setter TargetName="BadgeLabel" Property="Foreground" Value="{DynamicResource NoticeText}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Grid.Row="1" x:Name="NoRows" Text="Нет устройств по этому запросу" Foreground="{StaticResource Sub}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <TextBlock Grid.Row="1" x:Name="NoRows" Text="Нет устройств по этому запросу" Foreground="{DynamicResource Sub}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </Grid>
                 <ScrollViewer x:Name="Updates" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,7">
                     <StackPanel Margin="21,17">
-                        <TextBlock x:Name="UpdateInfo" Foreground="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="UpdateInfo" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <ItemsControl x:Name="Cards">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border CornerRadius="13" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,10,0,2" Padding="17,15">
+                                    <Border CornerRadius="2" BorderBrush="{DynamicResource Line}" BorderThickness="1" Margin="0,10,0,2" Padding="17,15">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Source}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource Blue}"/>
+                                                <TextBlock Text="{Binding Source}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Blue}"/>
                                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap" Margin="0,4"/>
                                                 <TextBlock Text="{Binding Target}" FontSize="14" TextWrapping="Wrap" Margin="0,1,0,6"/>
-                                                <TextBlock Text="{Binding Summary}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource Sub}"/>
-                                                <TextBlock Text="{Binding Note}" FontSize="13" TextWrapping="Wrap" Foreground="#9C5914" Margin="0,5,0,0"/>
+                                                <TextBlock Text="{Binding Summary}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"/>
+                                                <TextBlock Text="{Binding Note}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" Margin="0,5,0,0"/>
                                             </StackPanel>
-                                            <Button Grid.Column="1" Margin="18,0,0,0" Tag="{Binding}" Foreground="{StaticResource Blue}" Content="{Binding Action}"/>
+                                            <Button Grid.Column="1" Margin="18,0,0,0" Tag="{Binding}" Foreground="{DynamicResource Blue}" Content="{Binding Action}"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -231,23 +224,23 @@
                 </ScrollViewer>
                 <ScrollViewer x:Name="Vendors" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,8">
                     <StackPanel Margin="21,14,21,8">
-                        <TextBlock x:Name="VendorInfo" TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="VendorInfo" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" Margin="0,0,0,4"/>
                         <ItemsControl x:Name="VendorCards">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="17,14" CornerRadius="13" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,10,0,0">
+                                    <Border Padding="17,14" CornerRadius="2" BorderBrush="{DynamicResource Line}" BorderThickness="1" Margin="0,10,0,0">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Heading}" Foreground="{StaticResource Blue}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Heading}" Foreground="{DynamicResource Blue}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
                                                 <TextBlock FontWeight="SemiBold" FontSize="16" Text="{Binding Name}" TextWrapping="Wrap" Margin="0,4,0,3"/>
                                                 <TextBlock FontSize="14" Text="{Binding Numbers}" TextWrapping="Wrap"/>
-                                                <TextBlock FontSize="13" Text="{Binding Note}" TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,5,0,0"/>
+                                                <TextBlock FontSize="13" Text="{Binding Note}" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" Margin="0,5,0,0"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Margin="15,0,0,0" VerticalAlignment="Center">
                                                 <Button Content="Установить" Style="{StaticResource Primary}" CommandParameter="install" Tag="{Binding}" Margin="0,0,0,6" Height="36" Visibility="{Binding ShowInstall}"/>
                                                 <Button Content="Скачать EXE" CommandParameter="download" Tag="{Binding}" Margin="0,0,0,6" Height="34" Visibility="{Binding ShowDownload}" ToolTip="Сохранить подписанный пакет без установки"/>
-                                                <Button Content="Открыть сайт  ↗" Foreground="{StaticResource Blue}" IsEnabled="{Binding HasLink}" ToolTip="{Binding Link}" Tag="{Binding}"/>
+                                                <Button Content="Открыть сайт  ↗" Foreground="{DynamicResource Blue}" IsEnabled="{Binding HasLink}" ToolTip="{Binding Link}" Tag="{Binding}"/>
                                                 <Button Content="Копия и сайт  ↗" Visibility="{Binding CanPrepare}" CommandParameter="prepare" Tag="{Binding}" Style="{StaticResource Link}" Margin="0,5,0,0" ToolTip="Сначала сохранить и проверить драйвер этого устройства, затем открыть страницу производителя"/>
                                                 <Button Content="{Binding ActionName}" CommandParameter="device" Tag="{Binding}" Style="{StaticResource Link}"/>
                                             </StackPanel>
@@ -261,7 +254,7 @@
             </Grid>
         </Border>
             <Grid Grid.Row="3" Margin="4,0">
-                <TextBlock x:Name="Footer" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center" Margin="0,0,166,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                <TextBlock x:Name="Footer" Foreground="{DynamicResource Sub}" FontSize="12" VerticalAlignment="Center" Margin="0,0,166,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
                 <Button x:Name="Refresh" Style="{StaticResource Link}" HorizontalAlignment="Right" IsEnabled="False" ToolTip="Повторно считать оборудование без поиска в сети">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE895;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Обновить список"/></StackPanel>
                 </Button>

@@ -1,0 +1,37 @@
+[CmdletBinding()]
+param([string]$OutputDirectory = (Join-Path $env:TEMP ('driv-queue-' + [guid]::NewGuid().ToString('N'))))
+$ErrorActionPreference = 'Stop'
+$root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
+$target = (New-Item -ItemType Directory -Path $OutputDirectory -ErrorAction Stop).FullName
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+Push-Location -LiteralPath $root
+try {
+    # Keep the application unchanged. Substitute the native dialog host in a
+    # generated test copy, and fail closed at the elevation boundary.
+    $queue = Get-Content -LiteralPath 'src\QueueView.cs' -Raw -Encoding UTF8
+    $changes = [ordered]@{
+        'static Window Dialog(' = 'static QueueTestWindow Dialog('
+        'var window=new Window{Icon=' = 'var window=new QueueTestWindow{Icon='
+        'RunElevated("--batch " + String.Join(" ",selection.Select(e=>e.Id)));' = 'throw new InvalidOperationException("Elevation prohibited in the queue test.");'
+    }
+    foreach ($pattern in $changes.Keys) {
+        if ([regex]::Matches($queue,[regex]::Escape($pattern)).Count -ne 1) {throw "Review queue test adapter for $pattern"}
+        $queue = $queue.Replace($pattern,$changes[$pattern])
+    }
+    $generated = Join-Path $target 'QueueView.test.cs'
+    Set-Content -LiteralPath $generated -Encoding UTF8 -Value $queue
+    $sources = @(Get-ChildItem -LiteralPath 'src' -File -Filter '*.cs' | Where-Object { $_.Name -ne 'QueueView.cs' } | ForEach-Object {$_.FullName})
+    $options = @('/nologo','/target:exe','/platform:x64','/optimize+','/warn:4','/codepage:65001',
+        '/main:DriverScope.QueueInterfaceChecks',"/out:$target\QueueInterfaceChecks.exe",
+        '/r:System.Management.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
+        "/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll",
+        "/r:$framework\WPF\UIAutomationTypes.dll","/r:$framework\WPF\UIAutomationProvider.dll",
+        '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\driv.ico,driv.ico',
+        '/win32manifest:src\app.manifest',$generated,'visual-tests\QueueInterfaceChecks.cs')
+    & "$framework\csc.exe" @options @sources
+    if ($LASTEXITCODE -ne 0) {throw 'Queue UI build failed.'}
+    Set-Location -LiteralPath $target
+    & "$target\QueueInterfaceChecks.exe" | Tee-Object -FilePath 'checks.txt'
+    if ($LASTEXITCODE -ne 0) {throw 'Queue UI checks failed.'}
+    "Results in $target"
+} finally { Pop-Location }

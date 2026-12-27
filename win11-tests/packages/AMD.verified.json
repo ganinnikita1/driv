@@ -19,11 +19,11 @@
   "fileVersion": "26.12.1.0",
   "productVersion": "26.12.1.0",
   "sha256Source": "Calculated at assembly of vendor file, independently checked with Get-FileHash",
-  "driverScopeVersion": "4.0.0.0",
-  "driverScopeSha256": "1BFBADB8CEB41A0DF828002FB03E212FDFE6C64DF30A7ECA2ECECCD15CE226A2",
+  "driverScopeVersion": "4.0.1.0",
+  "driverScopeSha256": "7960D936060BACB88B79C11981FEC6FA8E0A70D0B8D60FB53A5B0F81F1100872",
   "driverScopeMethod": "DriverScope.PackageDownload.Verify(brand,path,sha256)",
   "driverScopeResult": "PASS",
   "driverScopePublisher": "Advanced Micro Devices",
   "driverScopeError": null,
-  "verifiedUtc": "2026-12-27T16:02:19.7525287Z"
+  "verifiedUtc": "2026-12-27T16:24:11.0363059Z"
 }

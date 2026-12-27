@@ -7,7 +7,7 @@
 .\installer\build.ps1
 ```
 
-Для версии 4.0.0 рядом с `driv.exe` появится `driv-4.0.0-Setup.exe`. Для установки достаточно этого файла. Номер версии берётся из EXE, значок — из `src\driv.ico`. Сборка не добавляет цифровую подпись.
+Для версии 4.0.1 рядом с `driv.exe` появится `driv-4.0.1-Setup.exe`. Для установки достаточно этого файла. Номер версии берётся из EXE, значок — из `src\driv.ico`. Сборка не добавляет цифровую подпись.
 
 Если компилятор находится вне стандартных каталогов, укажите путь к нему. Папки результата и промежуточного PNG тоже можно выбрать.
 
@@ -22,7 +22,7 @@
 Для проверки в отдельной виртуальной машине без запуска приложения после установки выполните
 
 ```powershell
-$setup = '.\driv-4.0.0-Setup.exe'
+$setup = '.\driv-4.0.1-Setup.exe'
 $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
 $process = Start-Process -WindowStyle Hidden -FilePath $setup -ArgumentList $options -Wait -PassThru
 if ($process.ExitCode -ne 0) { throw "Setup failed ($($process.ExitCode))" }

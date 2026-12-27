@@ -132,7 +132,7 @@ namespace DriverScope
                 return String.IsNullOrWhiteSpace(Item.Category) ? Item.Provider : Item.Category + "  ·  " + Item.Provider;
             }
         }
-        public string StatusFill { get { return Offline ? "#F0F0F3" : Problem ? "#FFF2DD" : Packages.Any(p => p.Allowed) ? "#E6F1FF" : "#E8F8EF"; } }
+        public string StatusTone { get { return Offline ? "Muted" : Problem ? "Warning" : Packages.Any(p => p.Allowed) ? "Notice" : "Healthy"; } }
         public string Label
         {
             get
@@ -145,13 +145,9 @@ namespace DriverScope
                 return "Работает";
             }
         }
-        public string Color { get { return Offline ? "#62636F" : Problem ? "#975100" : Packages.Any(p => p.Allowed) ? "#275BE0" : "#087645"; } }
-        public string Dot { get { return Offline ? "#9AA9BC" : Problem ? "#F09C21" : Packages.Any(p => p.Allowed) ? "#3873FB" : "#23B56B"; } }
 
         public int Priority { get; private set; }
         public string Icon { get; private set; }
-        public string Tint { get; private set; }
-        public string Ink { get; private set; }
         public string Index { get; private set; }
         public DeviceRow(Device d, bool offline, List<Review> packages)
         {
@@ -160,29 +156,29 @@ namespace DriverScope
             Packages = packages.Where(p => p.Devices.Contains(d)).ToList();
             Index = String.Join(" ", d.Name, d.Provider, d.Manufacturer, d.Version, d.Category, d.ClassName, d.Date,
                 d.Inf, d.Id, String.Join(" ", d.HardwareIds), String.Join(" ", d.CompatibleIds));
-            Tint = "#54B9FF"; Ink = "#0068EA";
+
             switch (d.ClassName.ToUpperInvariant())
             {
-                case "DISPLAY": Priority = 1; Icon = "\uE7F4"; Tint = "#748AFF"; Ink = "#4048DA"; break;
-                case "NET": Priority = 2; Icon = "\uE968"; Tint = "#4CDFBD"; Ink = "#009685"; break;
-                case "DISKDRIVE": case "SCSIADAPTER": Priority = 3; Icon = "\uEDA2"; Tint = "#9CA7B5"; Ink = "#525E70"; break;
-                case "MEDIA": case "AUDIOENDPOINT": Priority = 4; Icon = "\uE767"; Tint = "#C798FF"; Ink = "#7841E1"; break;
+                case "DISPLAY": Priority = 1; Icon = "\uE7F4"; break;
+                case "NET": Priority = 2; Icon = "\uE968"; break;
+                case "DISKDRIVE": case "SCSIADAPTER": Priority = 3; Icon = "\uEDA2"; break;
+                case "MEDIA": case "AUDIOENDPOINT": Priority = 4; Icon = "\uE767"; break;
                 case "BLUETOOTH": Priority = 5; Icon = "\uE702"; break;
-                case "CAMERA": case "IMAGE": Priority = 6; Icon = "\uE722"; Tint = "#FFB058"; Ink = "#F1603C"; break;
+                case "CAMERA": case "IMAGE": Priority = 6; Icon = "\uE722"; break;
                 case "BIOMETRIC": Priority = 7; Icon = "\uE928"; break;
-                case "MONITOR": Priority = 8; Icon = "\uE7F4"; Tint = "#748AFF"; Ink = "#4048DA"; break;
-                case "BATTERY": Priority = 9; Icon = "\uE83F"; Tint = "#65DC89"; Ink = "#0A9149"; break;
+                case "MONITOR": Priority = 8; Icon = "\uE7F4"; break;
+                case "BATTERY": Priority = 9; Icon = "\uE83F"; break;
                 case "PROCESSOR": case "FIRMWARE": Priority = 10; Icon = "\uE950"; break;
                 case "KEYBOARD": Priority = 11; Icon = "\uE765"; break;
                 case "MOUSE": case "HIDCLASS": Priority = 12; Icon = "\uE962"; break;
                 case "USB": Priority = 13; Icon = "\uE88E"; break;
                 case "PRINTER": case "PRINTQUEUE": Priority = 14; Icon = "\uE749"; break;
-                default: Priority = 15; Icon = "\uE975"; Tint = "#A0ACBD"; Ink = "#5C6577"; break;
+                default: Priority = 15; Icon = "\uE975"; break;
             }
             if (Priority == 2 && new[] { "Wi-Fi", "WiFi", "WLAN", "Wireless" }
                 .Any(term => (d.Name ?? "").IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0))
                 Icon = "\uE701";
-            if (Problem) { Tint = "#FFBD4B"; Ink = "#F27A05"; Icon = "\uE7BA"; }
+            if (Problem) { Icon = "\uE7BA"; }
         }
     }
 
