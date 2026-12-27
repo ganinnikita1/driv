@@ -1,0 +1,95 @@
+driv 4.2.1.0
+build.ps1 -Stress
+Passed 509 regular checks.
+Clock transitions: 12000. History boundaries: 0 to 768 offers, 550 variants.
+AMD: 160 shuffled catalog pairs with truncated notes, mismatched versions and timeouts.
+NVIDIA: 512 interrupted responses across 4 stages, 15 missing fields.
+Simultaneous requests: 24 groups of 8, each followed by a retry.
+Passed 16904 catalog and scheduling stress checks.
+Passed 69703 admin stress checks.
+Passed 15853 driver stress checks.
+Passed 5326 backup stress checks.
+Passed 108295 checks. No system or network operations.
+
+visual-tests/run.ps1 -Stress
+devices 1181 x 796
+compact 775 x 502
+dark-devices: colored 0/940076 (0,0000%), black 16,9%, light 3,7%
+dark-devices 1181 x 796
+dark-backups: colored 0/511290 (0,0000%), black 31,4%, light 2,5%
+dark-backups 855 x 598
+dark-compact: colored 0/389050 (0,0000%), black 22,0%, light 4,9%
+dark-compact 775 x 502
+status 1055 x 648
+preview 521 x 198
+setup-programs: colored 0/515080 (0,0000%), black 49,4%, light 3,3%
+setup-programs 815 x 632
+setup-windows: colored 0/515080 (0,0000%), black 47,9%, light 3,3%
+setup-windows 815 x 632
+setup-disk: colored 0/515080 (0,0000%), black 59,9%, light 4,7%
+setup-disk 815 x 632
+setup-compact: colored 0/280670 (0,0000%), black 47,6%, light 6,6%
+setup-compact 635 x 442
+Passed 696 dashboard stress checks
+Setup stress passed: 196 dialogs, 2548 checks.
+Passed 2548 setup stress checks
+Passed 280 UI checks
+
+visual-tests/run-queue.ps1
+Light theme
+PASS dashboard count matches default selection
+PASS populated preview
+PASS page and heading use the selected theme
+PASS all eligible and blocked cards use themed surfaces
+PASS downgrade excluded with explanation
+PASS two required packages selected, optional off
+PASS initial count and size
+PASS alternative replaces original without affecting second adapter
+PASS single selected package
+PASS empty selection blocks Continue
+PASS reselect restores Continue
+PASS cancel button designated
+PASS cancel returns to enabled dashboard
+PASS conflict replacement works in reverse
+PASS Continue returns only chosen entries
+PASS confirmation title
+PASS license text is read-only and matches selected offer
+PASS license text contrast at least 4.5 to 1
+PASS consent text contrast at least 4.5 to 1
+PASS explicit consent required
+PASS consent enables action
+PASS revoking consent blocks action
+PASS cancel on confirmation returns no selection
+PASS partial lookup warning
+PASS only eligible manufacturer package in partial results
+PASS cancel partial results
+PASS no native windows shown or activated
+Dark theme
+PASS dashboard count matches default selection
+PASS populated preview
+PASS page and heading use the selected theme
+PASS all eligible and blocked cards use themed surfaces
+PASS downgrade excluded with explanation
+PASS two required packages selected, optional off
+PASS initial count and size
+PASS alternative replaces original without affecting second adapter
+PASS single selected package
+PASS empty selection blocks Continue
+PASS reselect restores Continue
+PASS cancel button designated
+PASS cancel returns to enabled dashboard
+PASS conflict replacement works in reverse
+PASS Continue returns only chosen entries
+PASS confirmation title
+PASS license text is read-only and matches selected offer
+PASS license text contrast at least 4.5 to 1
+PASS consent text contrast at least 4.5 to 1
+PASS explicit consent required
+PASS consent enables action
+PASS revoking consent blocks action
+PASS cancel on confirmation returns no selection
+PASS partial lookup warning
+PASS only eligible manufacturer package in partial results
+PASS cancel partial results
+PASS no native windows shown or activated
+Passed 54 WPF checks. Synthetic data only. Native dialog hosting and elevation disabled.

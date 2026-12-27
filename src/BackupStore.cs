@@ -55,7 +55,7 @@ namespace DriverScope
         {
             if (String.IsNullOrEmpty(name) || name.Length > 255 || name.Length <= 4 ||
                 !name.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                Regex.IsMatch(name, @"^(?:con|nul|prn|aux|com[0-9]|lpt[0-9])\s*\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                Regex.IsMatch(name, @"^(?:con|nul|prn|aux|(?:com|lpt)[0-9¹²³])\s*\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 throw new InvalidDataException("Для этого устройства нет доступного имени INF.");
         }
 

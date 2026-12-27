@@ -1,0 +1,30 @@
+driv 4.2.1.0, 2026-12-27T20:13:42.8422145Z; public catalog metadata only, two synthetic profiles
+FIXTURE Windows 11, AMD Ryzen 7 8845HS, AMD Radeon 780M Graphics, simulated installed 31.0.24000.1
+GET https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-8000-series/amd-ryzen-7-8845hs.html
+  OK 193083 UTF-8 bytes
+  Headline=True; GPU=True; Windows 11 section=True; release dates=4
+GET https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-12-1.html
+  OK 174140 UTF-8 bytes
+  Windows Driver Store Version count=2
+RESULT AMD status=Пакет на сайте package=26.12.1 date=16.12.2026 native= floor=32.0.21045.35002 choices=32.0.21045.35002|32.0.32031.5009
+SOURCE https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-8000-series/amd-ryzen-7-8845hs.html
+LINK ONLY (never requested) https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.12.1-win11-b.exe
+DIRECT=True ELIGIBLE=True BLOCK=
+Mismatching synthetic PCI device blocked=True
+FIXTURE Windows 11, AMD Ryzen 7 8845HS, NVIDIA GeForce RTX 4060 Laptop GPU, simulated installed 32.0.15.6094
+GET https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=2&ParentID=1
+  OK 6156 UTF-8 bytes
+GET https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3&ParentID=129
+  OK 635 UTF-8 bytes
+GET https://www.nvidia.com/Download/processFind.aspx?psid=129&pfid=1007&osid=135&lid=1&whql=1&lang=en-us&dtcid=1&dtid=1
+  OK 63782 UTF-8 bytes
+  NVIDIA title count=41
+GET https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=129&pfid=1007&osID=135&languageCode=1033&beta=0&isWHQL=1&dltype=-1&sort1=0&numberOfResults=1&dch=1
+  OK 8799 UTF-8 bytes
+  JSON version=621.47, ID=288951
+RESULT NVIDIA status=Пакет на сайте package=621.47 date=01.12.2026 native= floor= choices=
+SOURCE https://www.nvidia.com/en-us/drivers/details/288951/
+LINK ONLY (never requested) https://us.download.nvidia.com/Windows/621.47/621.47-notebook-win10-win11-64bit-international-dch-whql.exe
+DIRECT=True ELIGIBLE=True BLOCK=
+Mismatching synthetic PCI device blocked=True
+Metadata requests=6 AMD=True NVIDIA=True

@@ -50,7 +50,8 @@ namespace DriverScope
                 status("Сохраняем и проверяем текущий пакет…\n" + d.Name);
                 BackupRecord record = save(d);
                 if (record == null || !String.Equals(d.Id,record.DeviceId,StringComparison.OrdinalIgnoreCase)
-                    || record.Version != d.Version || record.Date != d.Date || record.Inf != d.Inf || String.IsNullOrWhiteSpace(verify(record)))
+                    || record.Version != d.Version || record.Date != d.Date
+                    || !String.Equals(record.Inf,d.Inf,StringComparison.OrdinalIgnoreCase) || String.IsNullOrWhiteSpace(verify(record)))
                     throw new InvalidDataException("Проверка резервной копии не пройдена. Замена остановлена.");
             }
         }
@@ -165,7 +166,8 @@ namespace DriverScope
                     throw new InvalidOperationException("Версия или дата внутри пакета не совпадает с записью о резервной копии.");
                 if (!restoring && OlderOrSame(d, version, date))
                     throw new InvalidOperationException("У выбранного драйвера более ранняя дата или версия не выше установленной. Для отката используйте резервные копии.");
-                if (restoring && d.Version == version && d.Date == date && d.Inf == record.Inf && published != null)
+                if (restoring && d.Version == version && d.Date == date &&
+                    String.Equals(d.Inf,record.Inf,StringComparison.OrdinalIgnoreCase) && published != null)
                     throw new InvalidOperationException("Этот драйвер уже установлен.");
                 prompt += "\n\nВыбранный драйвер — " + preview.Description + "\n" + provider + "   ·   " + version + "   ·   " + date
                     + "\nПодпись — " + signer + "\nФайл — " + Path.GetFileName(source);

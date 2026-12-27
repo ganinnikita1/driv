@@ -97,7 +97,9 @@ namespace DriverScope
         }
         readonly List<Choice> choices=new List<Choice>();
         bool closed,working,ready,canInstall,stop,loadingLicenses,activation;
-        bool scanning;
+        bool scanning,confirming,timedOut;
+        const string CheckingLicense="Проверяем лицензию Windows…";
+        const string InstallTimeout="Очередь остановлена. Дождитесь завершения WinGet и заново откройте мастер.";
         bool OnPrograms {get {return Item<RadioButton>("ProgramsPage").IsChecked==true;}}
         bool OnDisk {get {return Item<RadioButton>("DiskPage").IsChecked==true;}}
         bool OnLicensePage {get {return Item<RadioButton>("ActivationPage").IsChecked==true;}}
@@ -127,7 +129,11 @@ namespace DriverScope
             Item<RadioButton>("ProgramsPage").Checked+=(s,e)=>SelectPage();
             Item<RadioButton>("ActivationPage").Checked+=(s,e)=>SelectPage();
             Item<RadioButton>("DiskPage").Checked+=(s,e)=>SelectPage();
-            Item<Button>("OpenShell").Click+=(s,e)=>Open(()=>{ services.Shell(); Status("Открыта пустая консоль PowerShell."); });
+            var shell=Item<Button>("OpenShell");
+            shell.Click+=(s,e)=>{
+                if (!closed && OnLicensePage && shell.IsEnabled)
+                    Open(()=>{ services.Shell(); Status("Открыта пустая консоль PowerShell."); });
+            };
             Item<Button>("AnalyzeDisk").Click+=async (s,e)=>await Analyze();
             Item<Button>("OpenStorage").Click+=(s,e)=>Program.Open(View,"ms-settings:storagesense");
             Item<Button>("OpenBin").Click+=(s,e)=>Program.Open(View,"shell:RecycleBinFolder");
@@ -164,7 +170,8 @@ namespace DriverScope
             var b=new Button {Content=name,Margin=new Thickness(6,0,0,0)};
             if (link) b.Style=(Style)Application.Current.FindResource("Link");
             AutomationProperties.SetAutomationId(b,id);
-            b.Click+=(s,e)=>action();
+            // A queued click may refer to a card replaced by a completed refresh.
+            b.Click+=(s,e)=>{ if (b.IsEnabled && b.IsVisible) action(); };
             return b;
         }
 
@@ -220,12 +227,25 @@ namespace DriverScope
 
         async Task InspectApps()
         {
-            bool elevated=services.Elevated();
-            canInstall=!elevated && services.HasManager();
+            bool? elevated;
+            try { elevated=services.Elevated(); }
+            catch (Exception ex)
+            {
+                if (!(ex is System.Security.SecurityException || ex is UnauthorizedAccessException ||
+                      ex is System.ComponentModel.Win32Exception)) throw;
+                elevated=null;
+            }
+            bool standard=elevated==false;
+            canInstall=standard && services.HasManager();
+            Item<Button>("OpenShell").IsEnabled=standard;
+            if (!standard)
+                Item<TextBlock>("ShellHint").Text="Откройте driv с обычными правами для запуска PowerShell. Команда выше загружает и выполняет сторонний код. driv её не запускает.";
             Item<FrameworkElement>("NoManager").Visibility=Show(!canInstall);
             Item<FrameworkElement>("TermsRow").Visibility=Show(canInstall);
-            Item<FrameworkElement>("GetManager").Visibility=Show(!elevated);
-            Item<TextBlock>("ManagerHint").Text=elevated
+            Item<FrameworkElement>("GetManager").Visibility=Show(standard);
+            Item<TextBlock>("ManagerHint").Text=!elevated.HasValue
+                ? "Не удалось проверить права пользователя. Установка программ недоступна."
+                : elevated.Value
                 ? "Откройте driv без повышения прав, чтобы установить программы. Установщики сами запросят необходимые разрешения."
                 : "WinGet недоступен. Используйте ссылки «Сайт» или установите компонент «Установщик приложений» и заново откройте мастер.";
             await Task.WhenAll(choices.Select(async c=>{
@@ -260,7 +280,7 @@ namespace DriverScope
             all.IsEnabled=choices.Any(c=>c.Select.IsEnabled);
             all.Content=all.IsEnabled && !choices.Any(c=>c.Select.IsEnabled && c.Select.IsChecked!=true)?"Снять выбор":"Выбрать все";
             Item<FrameworkElement>("StoreNotice").Visibility=Show(selected.Any(c=>c.App.Source=="msstore"));
-            if (OnPrograms) Status(!ready?"Проверяем установленные программы…":selected.Length==0?
+            if (OnPrograms) Status(timedOut?InstallTimeout:!ready?"Проверяем установленные программы…":selected.Length==0?
                 "Вернуться можно через «Настройка ПК».":Terms.IsChecked==true?
                 "Установка пойдёт по очереди. Windows может запросить разрешение.":"Прочитайте и примите условия для выбранных программ.");
         }
@@ -354,7 +374,7 @@ namespace DriverScope
         async void ReadOnOpen()
         {
             if (!loadingLicenses) await ReadLicenses(null);
-            else Status("Проверяем лицензию Windows…");
+            else Status(CheckingLicense);
         }
 
         void Working(bool active,bool licensing)
@@ -387,7 +407,7 @@ namespace DriverScope
             stop=false;
             Working(true,false);
             int done=0, failed=0;
-            bool reboot=false,timeout=false;
+            bool reboot=false;
             try
             {
                 foreach(var c in queue)
@@ -403,27 +423,26 @@ namespace DriverScope
                     if(c.Installed) { ++done; c.Select.IsChecked=false; }
                     else ++failed;
                     if(result.NeedsRestart) { reboot=true; break; }
-                    if(result.TimedOut) { timeout=true; canInstall=false; break; }
+                    if(result.TimedOut) { timedOut=true; canInstall=false; break; }
                 }
             }
             finally
             {
                 Terms.IsChecked=false;
                 Working(false,false);
-                if (timeout) Status("Очередь остановлена. Дождитесь завершения WinGet и заново откройте мастер.");
-                else Status("Готово — "+done+" из "+queue.Count+". "+(failed>0?"Ошибок — "+failed+". ":"")+
+                if (!timedOut) Status("Готово — "+done+" из "+queue.Count+". "+(failed>0?"Ошибок — "+failed+". ":"")+
                     (reboot?"Перезагрузите компьютер.":stop?"Очередь остановлена.":""));
             }
         }
 
         async Task ReadLicenses(string outcome)
         {
-            if (loadingLicenses || closed) return;
+            if (loadingLicenses || confirming || closed || !OnLicensePage) return;
             loadingLicenses=true;
             var list=Item<StackPanel>("LicenseCards");
             list.Children.Clear();
             Item<Button>("CheckLicense").IsEnabled=false;
-            Status("Проверяем лицензию Windows…");
+            Status(CheckingLicense);
             LicenseInfo info;
             try {info=await services.Licenses();}
             catch (Exception) {info=new LicenseInfo{ WindowsStatus="Не удалось проверить Windows."};}
@@ -431,7 +450,8 @@ namespace DriverScope
             if (closed) return;
             list.Children.Add(LicenseCard("Windows",info.WindowsStatus,info.WindowsCommand,info.CanActivateWindows));
             Item<Button>("CheckLicense").IsEnabled=true;
-            if (OnLicensePage) Status(outcome ?? "При активации Windows может запросить права администратора.");
+            if (OnLicensePage && Item<TextBlock>("SetupStatus").Text==CheckingLicense)
+                Status(outcome ?? "При активации Windows может запросить права администратора.");
         }
 
         Border LicenseCard(string name,string status,string command,bool allowed)
@@ -468,9 +488,12 @@ namespace DriverScope
 
         async Task Activate()
         {
-            if (working || closed || loadingLicenses || !OnLicensePage) return;
+            if (working || confirming || closed || loadingLicenses || !OnLicensePage) return;
             string message="Запросить активацию Windows по установленной лицензии?";
-            if (!services.Confirm(View,message)) return;
+            // A modal confirmation pumps dispatcher events before it returns.
+            confirming=true;
+            try { if (!services.Confirm(View,message) || closed || !OnLicensePage) return; }
+            finally { confirming=false; }
             Working(true,true);
             Status("Выполняем запрос активации…");
             string result;

@@ -99,7 +99,7 @@ namespace DriverScope
         {
             var r = Selected;
             var target = r == null ? null : pc.Devices.FirstOrDefault(d=>String.Equals(d.Id,r.DeviceId,StringComparison.OrdinalIgnoreCase));
-            bool same = target != null && target.Version == r.Version && target.Inf == r.Inf && target.Date == r.Date;
+            bool same = target != null && target.Version == r.Version && String.Equals(target.Inf,r.Inf,StringComparison.OrdinalIgnoreCase) && target.Date == r.Date;
             Button("Verify").IsEnabled = !working && r != null;
             Button("Restore").IsEnabled = !working && target != null && !Recovery.Firmware(target) && !same;
             Text("Choice").Text = r == null ? "Копий в списке — " + list.Items.Count :

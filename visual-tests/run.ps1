@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$OutputDirectory = (Join-Path $env:TEMP ('driv-UI-' + [guid]::NewGuid().ToString('N'))))
+param([switch]$Stress,[string]$OutputDirectory = (Join-Path $env:TEMP ('driv-UI-' + [guid]::NewGuid().ToString('N'))))
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -12,6 +12,7 @@ try {
         "/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll",
         '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\SetupCenter.xaml,SetupCenter.xaml','/resource:src\driv.ico,driv.ico',
         '/win32manifest:src\app.manifest','src\*.cs','visual-tests\InterfaceChecks.cs')
+    if ($Stress) { $options += @('/define:DRIV_STRESS','visual-tests\SetupStress.cs') }
     & "$framework\csc.exe" @options
     if ($LASTEXITCODE -ne 0) { throw 'UI build failed.' }
     Set-Location -LiteralPath $target

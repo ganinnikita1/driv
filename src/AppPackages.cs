@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -146,10 +147,21 @@ namespace DriverScope
         }
 
         static bool Equal(string a,string b) { return String.Equals(a,b,StringComparison.OrdinalIgnoreCase); }
+        // An auxiliary tool can share a publisher and start with the product's name.
+        // Accept a complete version with optional release channel and architecture only.
+        const string Architecture=@"(?:x86|x64|arm64|32-bit|64-bit)";
+        static readonly Regex VersionSuffix=new Regex(
+            @"\A[0-9]+(?:\.[0-9]+)*(?:-(?:alpha|beta|rc)(?:[.-]?[0-9]+)?)?" +
+            @"(?: (?:"+Architecture+@"|\("+Architecture+@"\)))?\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         static bool NameMatches(string name,string title)
         {
-            return Equal(name,title) || (name.Length>title.Length+1 &&
-                name.StartsWith(title+" ",StringComparison.OrdinalIgnoreCase) && Char.IsDigit(name[title.Length+1]));
+            if (Equal(name,title)) return true;
+            int start=title.Length+1;
+            return name.Length>start && name.Length-start<=64 &&
+                name.StartsWith(title+" ",StringComparison.OrdinalIgnoreCase) &&
+                VersionSuffix.IsMatch(name.Substring(start));
         }
 
         internal static bool Matches(AppPackage app,string key,string title,string publisher)

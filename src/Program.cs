@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.2.0.0")]
-[assembly: AssemblyFileVersion("4.2.0.0")]
+[assembly: AssemblyVersion("4.2.1.0")]
+[assembly: AssemblyFileVersion("4.2.1.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope

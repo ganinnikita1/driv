@@ -68,7 +68,7 @@ namespace DriverScope
         static string ReadPage(string url)
         {
             var req = CatalogData.Request(url);
-            req.UserAgent = "driv/4.2.0";
+            req.UserAgent = "driv/4.2.1";
             req.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
             req.Timeout = req.ReadWriteTimeout = 7000;
             req.AllowAutoRedirect = false;
@@ -93,12 +93,18 @@ namespace DriverScope
             }
         }
 
+        static bool AmdWhql(Match package)
+        {
+            // Validate the label attached to this release, not arbitrary text on the same card.
+            return Find(package.Groups["channel"].Value,@"\A\s+WHQL(?:\s+(?:Recommended|\(Recommended\)))?\s*\z").Success;
+        }
+
         // Only compare entries already scoped to one product, platform and driver family.
         // Preserve the publisher's order when dates and numeric versions cannot distinguish them.
         static Match Newest(string text, string pattern, int versionGroup, int dateGroup, bool preferWhql=false)
         {
             return Regex.Matches(text,pattern,RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,MatchLimit)
-                .Cast<Match>().OrderByDescending(m=>preferWhql && Find(m.Value,@"\bWHQL\b").Success)
+                .Cast<Match>().OrderByDescending(m=>preferWhql && AmdWhql(m))
                 .ThenByDescending(m=>CatalogData.Stamp(m.Groups[dateGroup].Value))
                 .ThenByDescending(m=>CatalogData.NumericVersion(m.Groups[versionGroup].Value))
                 .FirstOrDefault() ?? Match.Empty;
@@ -165,7 +171,7 @@ namespace DriverScope
             string panel = html.Substring(system.Index + system.Length);
             var end = Find(panel, @"<button[^>]{0,400}accordion-button");
             if (end.Success) panel = panel.Substring(0,end.Index);
-            var package = Newest(panel, @"<h4>\s*AMD Software:\s*Adrenalin Edition\s*</h4>(?:(?!<h4\b)[\s\S]){0,500}?<p>Adrenalin\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b[^<]*</p>(?:(?!<h4\b)[\s\S]){0,600}?Release Date</strong>\s*<p>\s*(\d{4}-\d\d-\d\d)",1,2,true);
+            var package = Newest(panel, @"<h4>\s*AMD Software:\s*Adrenalin Edition\s*</h4>(?:(?!<h4\b)[\s\S]){0,500}?<p>Adrenalin\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b(?<channel>[^<]*)</p>(?:(?!<h4\b)[\s\S]){0,600}?Release Date</strong>\s*<p>\s*(\d{4}-\d\d-\d\d)",1,2,true);
             if (!package.Success) return;
             SetPackage(item, "AMD Software Adrenalin · " + product, package.Groups[1].Value, package.Groups[2].Value,
                 d.Name + " · Windows " + os + " x64. " + Different + " " + OemHint);
@@ -181,7 +187,7 @@ namespace DriverScope
                 item.Detail = "Обнаружено несколько видеоадаптеров AMD. Проверьте совместный пакет на сайте производителя.";
                 return;
             }
-            if (!Find(package.Value,@"\bWHQL\b").Success || (os == 10 && Environment.OSVersion.Version.Build < 19044)) return;
+            if (!AmdWhql(package) || (os == 10 && Environment.OSVersion.Version.Build < 19044)) return;
             var installer = Find(block,@"<a\s+href=""(https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-" +
                 Regex.Escape(item.Version) + @"-win(?:10|11|10-win11)-[a-z]\.exe)""\s+aria-label=""Download AMD Software: Adrenalin Edition""");
             if (!installer.Success || !Find(installer.Groups[1].Value, @"-win(?:" + os + @"|10-win11)-[a-z]\.exe$").Success) return;
@@ -197,7 +203,7 @@ namespace DriverScope
                 Regex.Escape(item.Version.Replace('.','-')) + @"(?:-polaris-vega)?\.html)""");
             if (!notes.Success) return;
             string release = Clean(read("https://www.amd.com" + notes.Groups[1].Value));
-            if (!Find(release, @"<h1>\s*AMD Software: Adrenalin Edition\s+" + Regex.Escape(item.Version) + @"\b").Success) return;
+            if (!Find(release, @"<h1>\s*AMD Software: Adrenalin Edition\s+" + Regex.Escape(item.Version) + @"(?=\s|<)").Success) return;
             if (model.StartsWith("processors/",StringComparison.Ordinal))
             {
                 if (!Find(release,@"AMD Ryzen (?:AI Series )?Processors with Radeon Graphics").Success) return;
@@ -213,7 +219,7 @@ namespace DriverScope
             if (entries.Count != Regex.Matches(release,@"Windows Driver Store Version\b",RegexOptions.IgnoreCase,MatchLimit).Count) return;
             foreach (Match row in entries)
             {
-                var native = Find(row.Value,@"Windows Driver Store Version\s+([0-9]+(?:\.[0-9]+){3})\b");
+                var native = Find(row.Value,@"Windows Driver Store Version\s+([0-9]+(?:\.[0-9]+){3})(?=[\s)<])");
                 Version version;
                 if (!Find(row.Value,@"Windows\s+" + os + @"\b").Success || !Version.TryParse(native.Groups[1].Value,out version)) return;
                 if (!versions.Contains(version)) versions.Add(version);

@@ -14,6 +14,7 @@ namespace DriverScope
         public bool Available, Partial;
 
         internal void Skip() { ++Skipped; Partial=true; }
+        internal DiskCategory Snapshot() { return (DiskCategory)MemberwiseClone(); }
     }
 
     internal static class DiskReview
@@ -244,11 +245,24 @@ namespace DriverScope
                 }
                 tasks=(Task<DiskCategory>[])Pending.Clone();
             }
-            Task.WaitAll(tasks,ScanMilliseconds);
+            return Collect(tasks,ScanMilliseconds);
+        }
+
+        internal static DiskCategory[] Collect(Task<DiskCategory>[] tasks,int milliseconds)
+        {
+            // Concurrent reviews share workers. Keep failures and mutable results local.
+            try { Task.WaitAll(tasks,milliseconds); }
+            catch (AggregateException) { /* Report each failed category below. */ }
             var results=new DiskCategory[tasks.Length];
             for (int i=0;i<tasks.Length;i++)
-                results[i]=tasks[i].Status==TaskStatus.RanToCompletion ? tasks[i].Result :
-                    Unavailable(i,"Windows не ответила за отведённое время. Повторите проверку позже.");
+            {
+                var task=tasks[i];
+                if (!task.IsCompleted)
+                    results[i]=Unavailable(i,"Windows не ответила за отведённое время. Повторите проверку позже.");
+                else if (task.IsCanceled || task.Exception!=null || task.Result==null)
+                    results[i]=Unavailable(i,"Не удалось проверить эту категорию. Повторите проверку позже.");
+                else results[i]=task.Result.Snapshot();
+            }
             return results;
         }
     }

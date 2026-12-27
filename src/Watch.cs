@@ -60,12 +60,17 @@ namespace DriverScope
     // or start another native operation until the previous call has returned.
     internal sealed class ScanQuery<T>
     {
+        readonly object gate=new object();
         Task<T> running;
         internal async Task<T> Run(Func<T> query, TimeSpan timeout, string name)
         {
-            if (running!=null && !running.IsCompleted)
-                throw new InvalidOperationException(name+" ещё не завершён. Повторите проверку позже.");
-            var work=running=Task.Run(query);
+            Task<T> work;
+            lock (gate)
+            {
+                if (running!=null && !running.IsCompleted)
+                    throw new InvalidOperationException(name+" ещё не завершён. Повторите проверку позже.");
+                work=running=Task.Run(query);
+            }
             using (var limit=new CancellationTokenSource())
             {
                 var delay=Task.Delay(timeout,limit.Token);
@@ -130,19 +135,30 @@ namespace DriverScope
             // The Windows GUID/revision or the vendor package version identifies a release.
             // Neither an expiring URL nor an incidental change of local inventory is a new release.
             var list=entries.ToList();
-            var ids=list.Where(IsOffer).Select(ReleaseId).Distinct().Take(Capacity).ToList();
-            int fresh=ids.Except(known).Count();
-            bool newWindows=list.Any(e=>e.Windows!=null && IsOffer(e) && !known.Contains(ReleaseId(e)));
+            // The release set is unordered. At capacity, changing the order of identical
+            // responses must not displace identifiers and cause duplicate notifications.
+            var offers=list.Where(IsOffer).Select(e=>new { Id=ReleaseId(e), Windows=e.Windows!=null })
+                .GroupBy(e=>e.Id).Select(g=>g.First()).OrderBy(e=>e.Id,StringComparer.Ordinal).Take(Capacity).ToArray();
+            var ids=offers.Select(o=>o.Id).ToList();
+            var previous=new HashSet<string>(known,StringComparer.Ordinal);
+            var freshOffers=offers.Where(o=>!previous.Contains(o.Id)).ToArray();
+            int fresh=freshOffers.Length;
+            bool newWindows=freshOffers.Any(o=>o.Windows);
             CatalogChanges=0;
-            // Catalog-only packages cannot be compared directly to a Windows driver version.
-            // Learn a baseline first, then report publication changes separately from offers.
-            foreach (var v in list.Where(e=>e.Vendor!=null && !e.Available)
-                .Select(e=>e.Vendor).Where(v=>v.Package && v.HasLink && !String.IsNullOrWhiteSpace(v.Version)))
+            // Learn a baseline for catalog-only packages. Never store or announce a
+            // group without its corresponding revision, even in the final slot.
+            var groups=list.Where(e=>e.Vendor!=null && !e.Available)
+                .Select(e=>e.Vendor).Where(v=>v.Package && v.HasLink && !String.IsNullOrWhiteSpace(v.Version))
+                .GroupBy(v=>BatchEntry.Hash(new[]{"catalog",v.Brand,v.Category,v.DeviceId,v.Kind}))
+                .OrderBy(g=>g.Key,StringComparer.Ordinal);
+            foreach (var group in groups)
             {
-                string group=BatchEntry.Hash(new[]{"catalog",v.Brand,v.Category,v.DeviceId,v.Kind});
-                string revision=BatchEntry.Hash(new[]{group,v.Version,v.Date});
-                if (known.Contains(group) && !known.Contains(revision) && !ids.Contains(revision)) ++CatalogChanges;
-                ids.Add(group); ids.Add(revision);
+                if (ids.Count+2>Capacity) break;
+                ids.Add(group.Key);
+                var revisions=group.Select(v=>BatchEntry.Hash(new[]{group.Key,v.Version,v.Date})).Distinct()
+                    .OrderBy(id=>id,StringComparer.Ordinal).Take(Capacity-ids.Count).ToArray();
+                if (previous.Contains(group.Key)) CatalogChanges+=revisions.Count(id=>!previous.Contains(id));
+                ids.AddRange(revisions);
             }
             // Keep previous results during partial failures to prevent repeated notifications.
             if (fresh>0 || CatalogChanges>0) HasWindows=newWindows;

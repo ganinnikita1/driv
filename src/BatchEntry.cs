@@ -185,7 +185,10 @@ namespace DriverScope
 
         public static List<BatchEntry> Plan(ComputerSnapshot pc, IEnumerable<Review> updates, IEnumerable<VendorResult> vendors)
         {
-            var list=updates.Select(u=>new BatchEntry(u)).Concat(vendors.Where(v=>v.Package).Select(v=>new BatchEntry(pc,v)))
+            // Revisions are comparable only within one Windows update identity.
+            // Keep the source order for unrelated updates and the existing safety/optional priorities.
+            var ordered=updates.GroupBy(u=>u.Offer.Id).SelectMany(group=>group.OrderByDescending(u=>u.Offer.Revision));
+            var list=ordered.Select(u=>new BatchEntry(u)).Concat(vendors.Where(v=>v.Package).Select(v=>new BatchEntry(pc,v)))
                 .GroupBy(e=>e.Id).Select(g=>g.First()).OrderByDescending(e=>e.Available)
                 .ThenBy(e=>e.Windows!=null && e.Windows.Offer.Optional ? 2 : e.Vendor!=null ? 1 : 0).ToList();
             var picked=new List<BatchEntry>();

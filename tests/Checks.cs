@@ -330,6 +330,21 @@ namespace DriverScope
                 passed += AppPackageChecks.Run();
                 passed += DiskReviewChecks.Run();
                 Matching();
+#if DRIV_STRESS
+                Console.WriteLine("Passed {0} regular checks.",passed);
+                int catalog=CatalogStressChecks.Run();
+                Console.WriteLine("Passed {0} catalog and scheduling stress checks.",catalog);
+                passed+=catalog;
+                int admin=AdminStressChecks.Run();
+                Console.WriteLine("Passed {0} admin stress checks.",admin);
+                passed+=admin;
+                int drivers=DriverStressChecks.Run();
+                Console.WriteLine("Passed {0} driver stress checks.",drivers);
+                passed+=drivers;
+                int backup=BackupStressChecks.Run();
+                Console.WriteLine("Passed {0} backup stress checks.",backup);
+                passed+=backup;
+#endif
                 Console.WriteLine("Passed {0} checks. No system or network operations.", passed);
                 return 0;
             }

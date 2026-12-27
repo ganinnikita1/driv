@@ -1,0 +1,13 @@
+Assembly 4.2.1.0
+initial t=0.5s loaded=0 liveWeak=0 olderLive=0 appWindows=1 owned=0 heap=1.734 MiB private=84.512 MiB working=98.199 MiB handles=885 GDI=6 USER=12 peakWorking=99.508 MiB
+Setup stress passed: 196 dialogs, 2548 checks.
+warmup t=7.7s loaded=196 liveWeak=0 olderLive=0 appWindows=1 owned=0 heap=2.961 MiB private=233.598 MiB working=197.742 MiB handles=918 GDI=14 USER=18 peakWorking=242.625 MiB
+Setup stress passed: 196 dialogs, 2548 checks.
+cycle2 t=14.6s loaded=392 liveWeak=0 olderLive=0 appWindows=1 owned=0 heap=2.967 MiB private=205.816 MiB working=179.367 MiB handles=918 GDI=14 USER=18 peakWorking=242.625 MiB
+Setup stress passed: 196 dialogs, 2548 checks.
+cycle3 t=21.4s loaded=588 liveWeak=0 olderLive=0 appWindows=1 owned=0 heap=2.976 MiB private=214.605 MiB working=196.414 MiB handles=918 GDI=14 USER=18 peakWorking=242.625 MiB
+Setup stress passed: 196 dialogs, 2548 checks.
+cycle4 t=28.0s loaded=784 liveWeak=0 olderLive=0 appWindows=1 owned=0 heap=2.980 MiB private=213.359 MiB working=184.328 MiB handles=918 GDI=14 USER=18 peakWorking=242.625 MiB
+Setup stress passed: 196 dialogs, 2548 checks.
+cycle5 t=34.7s loaded=980 liveWeak=0 olderLive=0 appWindows=1 owned=0 heap=2.986 MiB private=210.949 MiB working=180.863 MiB handles=920 GDI=14 USER=18 peakWorking=242.625 MiB
+Total checks=12740

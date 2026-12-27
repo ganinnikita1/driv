@@ -19,13 +19,13 @@ namespace DriverScope
             ++passed;
         }
 
-        static ComputerSnapshot Computer(string model, params Device[] devices)
+        internal static ComputerSnapshot Computer(string model, params Device[] devices)
         {
             return new ComputerSnapshot { Model=model, OS="Windows 11 • 24H2", Cpu="Intel", RamGB=16,
                 Devices=devices.ToList(), Disconnected=new List<Device>() };
         }
 
-        static Device Device(string brand,string name,string pci,string type="Display")
+        internal static Device Device(string brand,string name,string pci,string type="Display")
         {
             string id=@"PCI\VEN_"+pci;
             return new Device { Name=name, Provider=brand, Manufacturer=brand, ClassName=type, Category=type,
@@ -33,7 +33,7 @@ namespace DriverScope
                 Inf="oem1.inf", Signed=true, Date="01.03.2025" };
         }
 
-        static string AmdCard(string version,string date,string quality="WHQL")
+        internal static string AmdCard(string version,string date,string quality="WHQL")
         {
             return "<h4>AMD Software: Adrenalin Edition</h4><p>Adrenalin "+version+" "+quality+"</p>"+
                 "Release Date</strong><p>"+date+"</p><a href=\"https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-"+
@@ -70,7 +70,7 @@ namespace DriverScope
             Check(!ChipCatalog.Lookup(pc,d,11,url=>{throw new WebException();}).Package,"failure cannot reuse a stale package");
         }
 
-        static string NvRow(string id,string version,string date)
+        internal static string NvRow(string id,string version,string date)
         {
             return "<a href=\"https://www.nvidia.com/download/driverResults.aspx/"+id+
                 "/en-us\">GeForce Game Ready Driver</a><sup>WHQL</sup><td>"+version+"</td><td>"+date+"</td>";

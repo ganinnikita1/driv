@@ -53,14 +53,14 @@ namespace DriverScope
 
         static bool Match(string[] ids, string id)
         {
-            return id != "" && ids.Any(s => String.Equals(s.Trim(), id, StringComparison.OrdinalIgnoreCase));
+            return id != "" && ids != null && ids.Any(s => s != null && String.Equals(s.Trim(), id, StringComparison.OrdinalIgnoreCase));
         }
 
         public Review(ComputerSnapshot pc, DriverOffer offer)
         {
             Offer = offer;
             Block = Warning = "";
-            string id = offer.HardwareId.Trim();
+            string id = (offer.HardwareId ?? "").Trim();
             Devices = pc.Devices.Where(d => Match(d.HardwareIds, id)).ToList();
             if (Devices.Count == 0)
             {

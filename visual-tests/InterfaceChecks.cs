@@ -331,6 +331,62 @@ namespace DriverScope
             Check(!button("InstallApps").IsEnabled && !button("GetManager").IsVisible,"elevated blocked");
             window.Close();
         }
+#if DRIV_STRESS
+        static int DashboardStress(Dashboard board)
+        {
+            var win=board.Window;
+            var search=(TextBox)win.FindName("SearchBox");
+            var list=(ListBox)win.FindName("Rows");
+            var tabs=new[]{"DevicesTab","UpdatesTab","VendorsTab"};
+            var all=(Button)win.FindName("UpdateAll");
+            var records=Enumerable.Range(0,1600).Select(i=>{
+                string id="SAMPLE-"+i.ToString("D5");
+                var d=Sample("Adapter "+id,"Net","Сетевые адаптеры","Example","10.1.1.1","01.03.2025");
+                d.HardwareIds=new[]{id};
+                return d;
+            }).ToList();
+            var pc=new ComputerSnapshot { Model="Local sample", OS="Windows 11", Cpu="Demo",
+                Devices=records.Take(1500).ToList(),Disconnected=records.Skip(1500).ToList() };
+            var offers=pc.Devices.Take(48).Select((d,i)=>new DriverOffer{
+                Id=new Guid(i+1,0,0,new byte[8]),Revision=1,ClassName="Net",HardwareId=d.HardwareIds[0],
+                Title="Test "+i,Version="10.1.1.2",Date="02.03.2025",Optional=i%2==0
+            }).ToList();
+            int checks=0;
+            Action<bool,string> verify=(ok,label)=>{if(!ok) throw new Exception(label); ++checks;};
+            search.Clear();
+            for(int run=0;run<8;run++)
+            {
+                bool online=(run%2)==0;
+                board.Display(pc,online?offers:null);
+                win.Width=run%2==0?790:1196;
+                win.Height=run%2==0?540:834;
+                win.UpdateLayout();
+                verify(list.Items.Count==1500 && all.IsEnabled,"inventory count or busy flag");
+                verify(((ItemsControl)win.FindName("Cards")).Items.Count==(online?48:0),"stale offers");
+                for(int i=0;i<60;i++)
+                {
+                    int target=(run*60+i)*37%records.Count;
+                    search.Text=records[target].Name.ToLowerInvariant();
+                    verify(list.Items.Count==(target<1500?1:0) &&
+                        (target>=1500 || ((DeviceRow)list.Items[0]).Item==records[target]),"filter "+target);
+                    if (i%10==0)
+                    {
+                        foreach(string name in tabs.Skip(1).Concat(tabs.Take(1)))
+                        {
+                            ((RadioButton)win.FindName(name)).IsChecked=true;
+                            win.UpdateLayout();
+                            verify(list.IsVisible==(name=="DevicesTab"),"tab "+name);
+                        }
+                        win.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+                        verify(list.Items.Count==(target<1500?1:0),"lost filter");
+                    }
+                }
+                search.Clear();
+                verify(list.Items.Count==1500,"reset");
+            }
+            return checks;
+        }
+#endif
         [STAThread] static int Main()
         {
             try {
@@ -411,6 +467,11 @@ namespace DriverScope
                     Check(list.Items.Count==(i%2==0?1:2),"rapid filter");
                 }
                 SetupChecks(win);
+#if DRIV_STRESS
+                Console.WriteLine("Passed {0} dashboard stress checks",DashboardStress(board));
+                int extra=SetupStress.Run(win);
+                Console.WriteLine("Passed {0} setup stress checks",extra);
+#endif
                 win.Close();
                 Console.WriteLine("Passed {0} UI checks",passed);
                 return 0;

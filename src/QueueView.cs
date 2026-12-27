@@ -110,6 +110,21 @@ namespace DriverScope
             refresh();
         }
 
+        internal static string EstimatedSize(IEnumerable<BatchEntry> picked)
+        {
+            long total=0;
+            bool unknown=false;
+            foreach (var item in picked)
+            {
+                long bytes=item.Bytes;
+                if (bytes<=0) { unknown=true; continue; }
+                if (bytes>long.MaxValue-total) return "    ·    размер неизвестен";
+                total+=bytes;
+            }
+            if (total==0) return unknown ? "    ·    размер неизвестен" : "";
+            return "    ·    ≈ "+Review.Size(total)+(unknown?" + неизвестный размер":"");
+        }
+
         public static List<BatchEntry> Choose(Window owner, List<BatchEntry> list,bool elevated,bool partial=false)
         {
             var w=Dialog(owner,elevated ? "Подтверждение установки" : "Обновление драйверов",798,685);
@@ -154,8 +169,7 @@ namespace DriverScope
             Action update=()=>{
                 var picked=list.Where(e=>e.Selected).ToList();
                 bool valid=BatchEntry.Consistent(picked);
-                long bytes=picked.Sum(e=>Math.Max(0,e.Bytes));
-                total.Text=available ? "Выбрано — "+picked.Count+(bytes>0 ? "    ·    ≈ "+Review.Size(bytes)+(picked.Any(e=>e.Bytes<=0)?" + неизвестный размер":""):"") : "";
+                total.Text=available ? "Выбрано — "+picked.Count+EstimatedSize(picked) : "";
                 if (!elevated) notice.Text=picked.Count==BatchEntry.Limit && controls.Values.Any(c=>!c.IsEnabled)
                     ? "Выбрано максимум пакетов ("+BatchEntry.Limit+"). Снимите отметку, чтобы добавить другой пакет. Для того же устройства можно сразу выбрать замену."
                     : defaultNotice;
