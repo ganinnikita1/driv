@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.1.0.0")]
-[assembly: AssemblyFileVersion("4.1.0.0")]
+[assembly: AssemblyVersion("4.2.0.0")]
+[assembly: AssemblyFileVersion("4.2.0.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope
@@ -114,6 +114,8 @@ namespace DriverScope
             SizeDashboard(Window.Width,Window.Height);
             Get<Image>("Brand").Source = Program.Icon;
             Appearance.Attach(Window,Btn("ThemePicker"));
+            Btn("SetupButton").Click+=(s,e)=>ShowSetup(false);
+            Btn("DiskButton").Click+=(s,e)=>ShowSetup(false,true);
             Btn("WatchPicker").Click += (s,e) => ScheduleMenu();
             Btn("Scan").Click += (s,e) => Scan(true);
             Btn("UpdateAll").Click += (s,e) => { if (!online) ScanCore(true,true); else PlanUpdates(null); };
@@ -211,6 +213,7 @@ namespace DriverScope
         {
             busy = active;
             Btn("Scan").IsEnabled = Btn("Refresh").IsEnabled = !active;
+            Btn("SetupButton").IsEnabled = Btn("DiskButton").IsEnabled = !active;
             Btn("UpdateAll").IsEnabled = pc!=null && !active;
             int count = !active && pc!=null ? BatchEntry.Plan(pc,offers,vendors).Count(e=>e.Selected) : 0;
             Text("AllLabel").Text = count==0 ? "Обновить всё" : "Обновить всё  ·  "+count;
@@ -228,7 +231,7 @@ namespace DriverScope
 
         async void ScanCore(bool network,bool openPlan,bool automatic=false)
         {
-            if (busy || choosingUpdates) return;
+            if (busy || choosingUpdates || setupOpen) return;
             if (watch!=null && network) UpdateWatchText("Проверка…");
             SetBusy(true, network ? "Ищем обновления…" : "Определяем устройства…",
                 network ? "Проверяем Windows Update и официальные каталоги производителей." : "Читаем сведения о драйверах на этом компьютере.");

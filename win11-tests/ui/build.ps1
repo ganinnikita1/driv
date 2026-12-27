@@ -13,11 +13,11 @@ $options = @('/nologo','/target:exe','/platform:x64','/optimize+','/warn:4','/la
 foreach ($lib in 'PresentationFramework','PresentationCore','WindowsBase','UIAutomationProvider','UIAutomationClient','UIAutomationTypes') {
     $options += "/r:$framework\WPF\$lib.dll"
 }
-foreach ($file in 'Theme.xaml','Main.xaml','Backups.xaml','driv.ico') {
+foreach ($file in 'Theme.xaml','Main.xaml','Backups.xaml','SetupCenter.xaml','driv.ico') {
     $options += "/resource:$Source\$file,$file"
 }
 # Compile only. The runner is launched separately on the lab desktop in the Windows VM.
 $options += "/resource:$PSScriptRoot\..\live\ReleasePin.txt,ReleasePin.txt"
-& "$framework\csc.exe" @options @sourceFiles "$PSScriptRoot\..\live\ReleasePin.cs" "$PSScriptRoot\UiLab.cs"
+& "$framework\csc.exe" @options @sourceFiles "$PSScriptRoot\..\live\ReleasePin.cs" "$PSScriptRoot\..\live\FirstRun.cs" "$PSScriptRoot\UiLab.cs"
 if ($LASTEXITCODE -ne 0) { throw 'UiLab build failed.' }
 Get-FileHash -LiteralPath $output -Algorithm SHA256

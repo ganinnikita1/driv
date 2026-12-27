@@ -24,6 +24,6 @@ foreach ($lib in 'PresentationFramework','PresentationCore','WindowsBase','UIAut
 }
 $files = @(Get-ChildItem -LiteralPath $Source -Filter '*.cs' -File | ForEach-Object { $_.FullName })
 $options += "/resource:$PSScriptRoot\..\live\ReleasePin.txt,ReleasePin.txt"
-& "$framework\csc.exe" @options @files $generated "$PSScriptRoot\..\live\ReleasePin.cs" "$PSScriptRoot\OfferClick.cs"
+& "$framework\csc.exe" @options @files $generated "$PSScriptRoot\..\live\ReleasePin.cs" "$PSScriptRoot\..\live\FirstRun.cs" "$PSScriptRoot\OfferClick.cs"
 if ($LASTEXITCODE -ne 0) { throw 'OfferClick build failed.' }
 Get-FileHash -LiteralPath $output -Algorithm SHA256

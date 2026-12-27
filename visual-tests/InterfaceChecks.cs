@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
@@ -31,7 +32,7 @@ namespace DriverScope
                 target.Render(layer);
             }
             target.Render(element);
-            if(name=="dark-devices" || name=="dark-compact" || name=="dark-backups")
+            if(name.StartsWith("setup-") || name=="dark-devices" || name=="dark-compact" || name=="dark-backups")
                 CheckMonochrome(target,name);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(target));
@@ -219,6 +220,117 @@ namespace DriverScope
             Check((string)picker.Tag=="Система","follow Windows");
             Appearance.Choose("Light");
         }
+        static Window OpenSetup(Window owner,bool first,SetupServices fake)
+        {
+            var window=new SetupCenter(owner,first,fake).View;
+            window.WindowStartupLocation=WindowStartupLocation.Manual;
+            window.Left=window.Top=-16000;
+            window.ShowActivated=false; window.ShowInTaskbar=false;
+            window.Show(); window.UpdateLayout();
+            return window;
+        }
+        static void SetupChecks(Window owner)
+        {
+            Appearance.Choose("Dark");
+            var installs=new List<string>();
+            int shells=0,activations=0,scans=0,reads=0,confirmations=0;
+            var actions=new SetupServices {
+                HasManager=()=>true, Elevated=()=>false,
+                Installed=app=>Task.FromResult(app.Id=="chrome"),
+                Install=app=>{
+                    installs.Add(app.Id);
+                    return Task.FromResult(new AppInstallResult("Тест",true,false,app.Id=="happ"));
+                },
+                Licenses=()=>{
+                    ++reads;
+                    return Task.FromResult(new LicenseInfo {WindowsStatus="Активация Windows не подтверждена.",
+                        Windows=new LicenseTools.Request {Host=@"C:\Windows\System32\cscript.exe",Script=@"C:\Windows\System32\slmgr.vbs"}});
+                },
+                Shell=()=>++shells,
+                Windows=()=>{++activations;return Task.FromResult("Тест");},
+                Confirm=(w,text)=>{++confirmations;return false;},
+                Scan=()=>{
+                    ++scans;
+                    var items=DiskReview.Preview();
+                    for(int i=0;i<items.Length;i++){
+                        items[i].Available=true;items[i].Count=6+i;items[i].Bytes=(i+1)*32*1024*1024;
+                    }
+                    if(scans==2) {items[2].Available=false;items[2].Partial=true;}
+                    if(scans==3) throw new IOException();
+                    return Task.FromResult(items);
+                }
+            };
+            var window=OpenSetup(owner,true,actions);
+            Func<string,Button> button=id=>(Button)window.FindName(id);
+            Action<Button> click=b=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Action<string> page=id=>{((RadioButton)window.FindName(id)).IsChecked=true; window.UpdateLayout();};
+            var choices=((StackPanel)window.FindName("ProgramsList")).Children.Cast<Border>()
+                .Select(b=>((DockPanel)b.Child).Children.OfType<CheckBox>().Single()).ToArray();
+            var install=button("InstallApps");
+            var terms=(CheckBox)window.FindName("AcceptTerms");
+            Check((string)button("SetupClose").Content=="Пропустить","skip first start");
+            Check(choices.Length==5 && choices.All(c=>c.IsChecked==false),"clean start");
+            Check(!choices[0].IsEnabled && choices.Skip(1).All(c=>c.IsEnabled),"exclude installed apps");
+            Check(!install.IsEnabled && !terms.IsEnabled,"no implicit install");
+            Check(scans==0 && reads==0 && shells==0 && activations==0,"no implicit admin operations");
+            Render((FrameworkElement)window.Content,"setup-programs",window.Background);
+            click(button("ChooseAllApps"));
+            Check(choices.Count(c=>c.IsChecked==true)==4 && !install.IsEnabled,"select all needs consent");
+            terms.IsChecked=true;
+            Check(install.IsEnabled && ((TextBlock)window.FindName("StoreNotice")).IsVisible,"explicit acceptance");
+            choices[1].IsChecked=false;
+            Check(terms.IsChecked==false && !install.IsEnabled,"selection changes reset consent");
+            click(button("ChooseAllApps")); terms.IsChecked=true;
+            page("ActivationPage");
+            Check(terms.IsChecked==false && !install.IsVisible && reads==1 && shells==0,"Windows page");
+            Render((FrameworkElement)window.Content,"setup-windows",window.Background);
+            var card=(StackPanel)((Border)((StackPanel)window.FindName("LicenseCards")).Children[0]).Child;
+            var activate=((DockPanel)card.Children[3]).Children.OfType<Button>().First();
+            click(activate);
+            Check(confirmations==1 && activations==0,"decline activation");
+            click(button("OpenShell"));
+            Check(shells==1 && activations==0 && scans==0,"shell only");
+            page("DiskPage");
+            var summary=(TextBlock)window.FindName("DiskSummary");
+            Check(scans==0 && button("AnalyzeDisk").IsVisible && !install.IsVisible,"user starts analysis");
+            click(button("AnalyzeDisk"));
+            Check(scans==1 && summary.Text.Contains("192 МБ") && button("AnalyzeDisk").IsEnabled,"disk total");
+            Render((FrameworkElement)window.Content,"setup-disk",window.Background);
+            click(button("AnalyzeDisk"));
+            Check(summary.Text.Contains("96 МБ") && ((TextBlock)window.FindName("DiskHint")).Text.Contains("неполная"),"partial total");
+            click(button("AnalyzeDisk"));
+            Check(summary.Text.Contains("Не удалось") && button("AnalyzeDisk").IsEnabled,"allow retry");
+            page("ProgramsPage");
+            Check(!install.IsEnabled && installs.Count==0,"return without unexpected install");
+            terms.IsChecked=true;click(install);
+            Check(installs.SequenceEqual(new[]{"chatgpt","happ"}),"stop at restart");
+            Check(!choices[1].IsEnabled && !choices[2].IsEnabled && !install.IsEnabled,"lock installed, reset agreement");
+            window.Close();
+            actions.Install=app=>{installs.Add(app.Id);return Task.FromResult(AppInstallResult.Timeout());};
+            window=OpenSetup(owner,false,actions);
+            click(button("ChooseAllApps"));
+            ((CheckBox)window.FindName("AcceptTerms")).IsChecked=true;
+            click(button("InstallApps"));
+            Check(installs.Count==3 && !button("ChooseAllApps").IsEnabled && button("SetupClose").IsEnabled,"timeout stops queue");
+            Check(((TextBlock)window.FindName("SetupStatus")).Text.Contains("остановлена"),"timeout feedback");
+            window.Close();
+            actions.HasManager=()=>false;
+            window=OpenSetup(owner,false,actions);
+            window.Width=650;window.Height=480;window.UpdateLayout();
+            Check((string)button("SetupClose").Content=="Закрыть","manual open");
+            Check(!button("InstallApps").IsEnabled && button("GetManager").IsVisible,"no manager fallback");
+            foreach(string id in new[]{"ProgramsPage","ActivationPage","DiskPage"}) {
+                page(id);
+                Check(button("SetupClose").IsVisible && button("SetupClose").ActualWidth>90,"small screen "+id);
+                Check(((ScrollViewer)window.FindName(id.Replace("Page","Panel"))).ViewportHeight>80,"small content "+id);
+            }
+            Render((FrameworkElement)window.Content,"setup-compact",window.Background);
+            window.Close();
+            actions.Elevated=()=>true;actions.HasManager=()=>true;
+            window=OpenSetup(owner,false,actions);
+            Check(!button("InstallApps").IsEnabled && !button("GetManager").IsVisible,"elevated blocked");
+            window.Close();
+        }
         [STAThread] static int Main()
         {
             try {
@@ -298,6 +410,7 @@ namespace DriverScope
                     search.Text=(i%2==0)?"SAMSUNG":"Realtek";
                     Check(list.Items.Count==(i%2==0?1:2),"rapid filter");
                 }
+                SetupChecks(win);
                 win.Close();
                 Console.WriteLine("Passed {0} UI checks",passed);
                 return 0;

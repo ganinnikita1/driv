@@ -39,6 +39,7 @@ namespace DriverScope
                     return 0;
                 }
                 var main=new Dashboard();
+                main.OfferSetup();
                 app.MainWindow=main.Window;
                 var reg=ThreadPool.RegisterWaitForSingleObject(wake,(s,timedOut) => {
                     if (!app.Dispatcher.HasShutdownStarted)
@@ -166,6 +167,7 @@ namespace DriverScope
         internal void Reveal()
         {
             if (quitting) return;
+            if (setupOpen && Window.OwnedWindows.Count>0) { Window.OwnedWindows[0].Activate(); return; }
             if (!Window.IsVisible) Window.Show();
             if (Window.WindowState==WindowState.Minimized) Window.WindowState=WindowState.Normal;
             Window.Activate();
@@ -178,6 +180,7 @@ namespace DriverScope
             if (elevated) button.ToolTip="Автопоиск доступен при обычном запуске без повышения прав.";
             app.SessionEnding += (s,e) => quitting=true;
             Window.Closing += (s,e) => {
+                if (!quitting && setupOpen) { e.Cancel=true; return; }
                 if (quitting || watch==null) return;
                 e.Cancel=true;
                 Window.Hide();

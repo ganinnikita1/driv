@@ -326,6 +326,9 @@ namespace DriverScope
                 passed += SafetyChecks.Run();
                 passed += CatalogFreshnessChecks.Run();
                 passed += WatchChecks.Run();
+                passed += LicenseChecks.Run();
+                passed += AppPackageChecks.Run();
+                passed += DiskReviewChecks.Run();
                 Matching();
                 Console.WriteLine("Passed {0} checks. No system or network operations.", passed);
                 return 0;

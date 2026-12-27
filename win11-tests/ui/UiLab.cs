@@ -104,7 +104,7 @@ namespace DriverScope
             if (!good) throw new InvalidOperationException(description);
         }
 
-        // A separate, unmodified release process. The only input sent to it is WM_CLOSE.
+        // A separate, unmodified release process. Close an optional first-run window before reading the dashboard.
         // UI Automation reads the real button after the ordinary local inventory scan.
         static void Release()
         {
@@ -119,6 +119,7 @@ namespace DriverScope
                     {
                         Thread.Sleep(350);
                         p.Refresh();
+                        if (!FirstRun.Ready(p)) continue;
                         if (p.MainWindowHandle == IntPtr.Zero || p.MainWindowTitle != "driv") continue;
                         var root = AutomationElement.FromHandle(p.MainWindowHandle);
                         if (root == null) continue;

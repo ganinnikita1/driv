@@ -76,6 +76,7 @@ internal static class LiveClick
             Thread.Sleep(350);
             CheckProcess();
             app.Refresh();
+            if (!FirstRun.Ready(app)) continue;
             main = app.MainWindowHandle;
             if (main == IntPtr.Zero || app.MainWindowTitle != "driv") continue;
             uint owner;

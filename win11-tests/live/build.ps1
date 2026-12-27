@@ -6,6 +6,6 @@ $options = @('/nologo','/target:exe','/platform:x64','/langversion:5','/optimize
     "/r:$framework\WPF\WindowsBase.dll")
 # Standalone observer. No application source code or alternate entry point in this binary.
 $options += "/resource:$PSScriptRoot\ReleasePin.txt,ReleasePin.txt"
-& "$framework\csc.exe" @options "$PSScriptRoot\ReleasePin.cs" "$PSScriptRoot\LiveClick.cs"
+& "$framework\csc.exe" @options "$PSScriptRoot\ReleasePin.cs" "$PSScriptRoot\FirstRun.cs" "$PSScriptRoot\LiveClick.cs"
 if ($LASTEXITCODE -ne 0) { throw 'LiveClick build failed.' }
 Get-FileHash -LiteralPath $output -Algorithm SHA256

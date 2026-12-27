@@ -1,0 +1,146 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" AutomationProperties.AutomationId="SetupCenter"
+        Title="Настройка компьютера · driv" Width="830" Height="670" MinWidth="650" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource Page}">
+    <Window.Resources>
+        <Style x:Key="SetupTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="2" Padding="12,9">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Focus}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource NavSelection}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource NavText}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource NavSelection}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".6"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SetupHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Resources>
+    <Border Padding="24,18,24,17">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel>
+            <Viewbox Width="39" Height="41" Margin="0,0,13,0">
+                <Canvas Width="22" Height="23" RenderOptions.EdgeMode="Aliased">
+                    <Path Fill="{DynamicResource Ink}" Data="M2,1H20V2H21V16H20V17H14V19H17V20H19V22H3V20H5V19H8V17H2V16H1V2H2Z"/>
+                    <Path Fill="{DynamicResource Page}" Data="M3,3H19V13H3Z M15,14H18V15H15Z M8,20H14V21H8Z"/>
+                    <Path Fill="{DynamicResource Ink}" Data="M5,5H7V6H8V7H9V9H8V10H7V11H5V10H6V9H7V7H6V6H5Z M10,10H16V11H10Z"/>
+                </Canvas>
+            </Viewbox>
+            <TextBlock Text="Настройка компьютера" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Rectangle Margin="16,0,0,0" Height="17" Fill="{StaticResource RulePattern}"/>
+        </DockPanel>
+        <Grid Grid.Row="1" Margin="0,15,0,13">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <RadioButton x:Name="ProgramsPage" GroupName="SetupPage" Style="{StaticResource SetupTab}" IsChecked="True" Content="Программы"/>
+            <RadioButton x:Name="ActivationPage" Grid.Column="2" GroupName="SetupPage" Style="{StaticResource SetupTab}" Content="Windows и PowerShell"/>
+            <RadioButton x:Name="DiskPage" Grid.Column="4" GroupName="SetupPage" Style="{StaticResource SetupTab}" Content="Очистка диска"/>
+        </Grid>
+        <ScrollViewer Grid.Row="2" x:Name="ProgramsPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,4,0">
+                <DockPanel Margin="0,0,0,7">
+                    <Button DockPanel.Dock="Right" x:Name="ChooseAllApps" Content="Выбрать все" Style="{StaticResource Link}"/>
+                    <TextBlock Text="Выберите программы для установки" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="2">
+                    <StackPanel x:Name="ProgramsList"/>
+                </Border>
+                <DockPanel Margin="0,10,0,0" x:Name="TermsRow">
+                    <Button x:Name="StoreTerms" DockPanel.Dock="Right" Content="Условия Microsoft ↗" Style="{StaticResource Link}" Margin="12,0,0,0"/>
+                    <CheckBox x:Name="AcceptTerms" VerticalAlignment="Center" AutomationProperties.Name="Принять условия выбранных программ и источников">
+                        <TextBlock Text="Принимаю условия выбранных программ и источников WinGet." TextWrapping="Wrap" FontSize="13"/>
+                    </CheckBox>
+                </DockPanel>
+                <TextBlock x:Name="StoreNotice" Style="{StaticResource SetupHint}" Margin="27,3,0,0" Visibility="Collapsed"
+                           Text="Для ChatGPT Microsoft Store получит двухбуквенный код региона Windows."/>
+                <DockPanel x:Name="NoManager" Margin="0,10,0,0" Visibility="Collapsed">
+                    <Button x:Name="GetManager" DockPanel.Dock="Right" Content="Получить WinGet ↗" Margin="10,0,0,0"/>
+                    <TextBlock x:Name="ManagerHint" Style="{StaticResource SetupHint}" VerticalAlignment="Center"/>
+                </DockPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="2" x:Name="ActivationPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,2,4,0">
+                <DockPanel Margin="0,0,0,9">
+                    <Button x:Name="CheckLicense" DockPanel.Dock="Right" Content="Проверить ещё раз" Style="{StaticResource Link}"/>
+                    <TextBlock Text="Активация Windows" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <StackPanel x:Name="LicenseCards"/>
+                <TextBlock Style="{StaticResource SetupHint}" Margin="0,0,0,20"
+                           Text="Нужна действующая лицензия. Вводите ключ только в окне Microsoft."/>
+                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="2" Padding="15,12">
+                    <StackPanel>
+                        <TextBlock Text="Windows PowerShell" FontSize="18" FontWeight="Bold"/>
+                        <DockPanel Margin="0,10,0,10">
+                            <Button x:Name="OpenShell" DockPanel.Dock="Right" Content="Открыть PowerShell" Margin="12,0,0,0"/>
+                            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Field}" Padding="10,8">
+                                <TextBlock x:Name="ShellNote" FontFamily="Consolas" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Text="irm https://get.activated.win | iex"/>
+                            </Border>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource SetupHint}" Text="Откроется пустая консоль без прав администратора. Команда слева загружает и сразу выполняет сторонний код. driv её не запускает."/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="2" x:Name="DiskPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,3,4,0">
+                <DockPanel Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" x:Name="AnalyzeDisk" Content="Оценить объём" Style="{StaticResource Primary}" Margin="12,0,0,0"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="DiskSummary" Text="Сколько места занимают файлы?" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DiskHint" Style="{StaticResource SetupHint}" Margin="0,4,0,0" Text="Проверка по запросу. Содержимое файлов не читается."/>
+                    </StackPanel>
+                </DockPanel>
+                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="2">
+                    <StackPanel x:Name="DiskRows"/>
+                </Border>
+                <TextBlock Style="{StaticResource SetupHint}" Margin="0,14,0,0" Text="В параметрах Windows откройте «Временные файлы» и проверьте выбор перед удалением. Список Windows может отличаться. Перед очисткой корзины убедитесь, что в ней нет нужных файлов."/>
+                <WrapPanel Margin="0,12,0,0">
+                    <Button x:Name="OpenStorage" Content="Память Windows ↗" Margin="0,0,10,4"/>
+                    <Button x:Name="OpenBin" Content="Просмотреть корзину ↗" Margin="0,0,10,4"/>
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <ProgressBar Grid.Row="3" x:Name="SetupProgress" IsIndeterminate="True" Visibility="Collapsed" Height="4" Margin="0,10,0,0"/>
+        <Border Grid.Row="4" Margin="0,12,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,13,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Button x:Name="SetupClose" Content="Пропустить" Height="40" MinWidth="108"/>
+                    <Button x:Name="InstallApps" Style="{StaticResource Primary}" Content="Установить" IsEnabled="False" MinWidth="140" Margin="9,0,0,0"/>
+                </StackPanel>
+                <TextBlock x:Name="SetupStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SetupHint}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+    </Border>
+</Window>

@@ -10,7 +10,7 @@ try {
         '/main:DriverScope.InterfaceChecks',"/out:$target\InterfaceChecks.exe",
         '/r:System.Management.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
         "/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll",
-        '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\driv.ico,driv.ico',
+        '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\SetupCenter.xaml,SetupCenter.xaml','/resource:src\driv.ico,driv.ico',
         '/win32manifest:src\app.manifest','src\*.cs','visual-tests\InterfaceChecks.cs')
     & "$framework\csc.exe" @options
     if ($LASTEXITCODE -ne 0) { throw 'UI build failed.' }
