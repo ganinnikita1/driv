@@ -9,7 +9,7 @@ $output = Join-Path $PSScriptRoot 'DSLab.exe'
 & "$framework\csc.exe" /nologo /target:exe /platform:x64 /langversion:5 /optimize+ /warn:4 /codepage:65001 `
     /main:DriverScope.GuestTest /define:DRIVERSCOPE_VM_TEST "/out:$output" "/win32manifest:$Source\app.manifest" `
     /r:System.ServiceProcess.dll /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Xaml.dll /r:System.Web.Extensions.dll `
-    /r:System.Net.Http.dll /r:System.Xml.Linq.dll "/r:$framework\WPF\PresentationFramework.dll" `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Xml.Linq.dll "/r:$framework\WPF\PresentationFramework.dll" `
     "/r:$framework\WPF\PresentationCore.dll" "/r:$framework\WPF\WindowsBase.dll" `
     @sourceFiles "$PSScriptRoot\GuestTest.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Guest runner build failed.' }

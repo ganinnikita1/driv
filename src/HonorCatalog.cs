@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -46,12 +45,12 @@ namespace DriverScope
             public string fileSize { get; set; }
         }
 
-        static Data Fetch(string path)
+        static string Fetch(string path)
         {
             const int limit = 2 * 1024 * 1024;
-            var request = (HttpWebRequest)WebRequest.Create(Api + path + Region);
+            var request = CatalogData.Request(Api + path + Region);
             request.Referer = Downloads;
-            request.UserAgent = "driv/4.0.1";
+            request.UserAgent = "driv/4.1.0";
             request.AllowAutoRedirect = false;
             request.Timeout = request.ReadWriteTimeout = 11000;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -68,14 +67,18 @@ namespace DriverScope
                     if (data.Length + n > limit || DateTime.UtcNow > deadline) throw new InvalidDataException();
                     data.Write(buffer, 0, n);
                 }
-                // HONOR sometimes wraps JSON in a callback. Only parse the object.
-                string text = Encoding.UTF8.GetString(data.ToArray());
-                int start = text.IndexOf('{'), end = text.LastIndexOf('}');
-                if (start < 0 || end < start) throw new InvalidDataException();
-                var result = new JavaScriptSerializer { RecursionLimit = 12 }.Deserialize<Result>(text.Substring(start, end - start + 1));
-                if (result == null || result.responseCode != "200" || result.responseData == null) throw new InvalidDataException();
-                return result.responseData;
+                return Encoding.UTF8.GetString(data.ToArray());
             }
+        }
+
+        static Data Parse(string text)
+        {
+            // HONOR sometimes wraps JSON in a callback. Only parse the object.
+            int start = text.IndexOf('{'), end = text.LastIndexOf('}');
+            if (start < 0 || end < start) throw new InvalidDataException();
+            var result = new JavaScriptSerializer { RecursionLimit = 12 }.Deserialize<Result>(text.Substring(start, end - start + 1));
+            if (result == null || result.responseCode != "200" || result.responseData == null) throw new InvalidDataException();
+            return result.responseData;
         }
 
         static string MatchCode(string label)
@@ -125,6 +128,11 @@ namespace DriverScope
 
         public static void Search(ComputerSnapshot pc, List<VendorResult> results)
         {
+            Search(pc,results,Fetch);
+        }
+
+        internal static void Search(ComputerSnapshot pc, List<VendorResult> results, Func<string,string> read)
+        {
             if (!Regex.IsMatch(pc.Model ?? "", @"^HONOR\b", RegexOptions.IgnoreCase)) return;
             var info = new VendorResult { Brand = "HONOR", Title = pc.Model, Url = Downloads, Category = "Ноутбук",
                 Status = "Сверьте модель", Detail = "Точную конфигурацию определить не удалось. Выберите модель в каталоге HONOR." };
@@ -132,7 +140,7 @@ namespace DriverScope
             if (code.Length == 0) { results.Add(info); return; }
             try
             {
-                var models = Fetch("ccpc/queryNewCommodityList/1000?productLevel=lv5&productId=CMCG10000120&countryCode=UZ").productList;
+                var models = Parse(read("ccpc/queryNewCommodityList/1000?productLevel=lv5&productId=CMCG10000120&countryCode=UZ")).productList;
                 if (models == null || models.Length == 0) throw new InvalidDataException();
                 var matches = models.Where(m => m != null && !String.IsNullOrEmpty(m.displayName) && m.displayName.Length <= 250 &&
                     Similar(pc, code, m.displayName)).ToList();
@@ -149,13 +157,15 @@ namespace DriverScope
                     return;
                 }
                 var model = matches[0];
-                if (!Regex.IsMatch(model.offeringCode ?? "", @"^OFFE[0-9]{6,12}$")) throw new InvalidDataException();
+                if (!Regex.IsMatch(model.offeringCode ?? "", @"\AOFFE[0-9]{6,12}\z")) throw new InvalidDataException();
                 string page = info.Url = Page(model.parentId);
-                var packages = Fetch("knowledgeBase/getServicePolicy/1000?knowTypeId=63&orderType=1&page=1&pageSize=999&offeringCode=" +
-                    model.offeringCode + "&driverDown=true&cflag=1&areaCode=UZ").detailList;
+                var packages = Parse(read("knowledgeBase/getServicePolicy/1000?knowTypeId=63&orderType=1&page=1&pageSize=999&offeringCode=" +
+                    model.offeringCode + "&driverDown=true&cflag=1&areaCode=UZ")).detailList;
                 if (packages == null) throw new InvalidDataException();
                 var list = new List<VendorResult>();
-                foreach (var item in packages)
+                // Preserve distinct hardware variants for manual review, newest first.
+                foreach (var item in packages.Where(p=>p!=null).OrderByDescending(p=>CatalogData.Stamp(p.updateTime))
+                    .ThenByDescending(p=>CatalogData.NumericVersion(p.versionNumber)))
                 {
                     if (item == null || String.IsNullOrEmpty(item.attachmentName) || String.IsNullOrEmpty(item.versionNumber) ||
                         item.attachmentName.Length > 250 || item.versionNumber.Length > 100 ||
@@ -169,12 +179,10 @@ namespace DriverScope
                     if (firmwareLabel) status = "Архив с пометкой Firmware";
                     else if (Version.TryParse(current, out oldVersion) && Version.TryParse(item.versionNumber, out newVersion))
                         status = (newVersion > oldVersion ? "Номер выше" : newVersion == oldVersion ? "Номера совпадают" : "Номер ниже") + " · сверьте модель";
-                    DateTime date;
-                    bool hasDate = DateTime.TryParseExact(item.updateTime, "yyyy/M/d H:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
                     list.Add(new VendorResult {
                         Brand = "HONOR", Package = true, Url = page, Category = target == null ? "Пакет HONOR" : target.Category,
                         Title = target == null ? name : target.Name, Current = current, Version = item.versionNumber, DeviceId = target == null ? "" : target.Id,
-                        Date = hasDate ? date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "", Status = status,
+                        Date = CatalogData.Date(item.updateTime), Status = status,
                         Detail = "Предполагаемая модель — " + model.displayName.Trim() + ". Файл " + item.attachmentName +
                             (String.IsNullOrWhiteSpace(item.fileSize) ? "" : " (" + item.fileSize + ")") +
                             ". Для проверки выберите эту конфигурацию на сайте HONOR. " +

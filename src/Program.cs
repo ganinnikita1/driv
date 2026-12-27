@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.0.1.0")]
-[assembly: AssemblyFileVersion("4.0.1.0")]
+[assembly: AssemblyVersion("4.1.0.0")]
+[assembly: AssemblyFileVersion("4.1.0.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope
@@ -34,12 +34,8 @@ namespace DriverScope
             try
             {
                 var app = Setup();
-                if (args.Length == 0)
-                {
-                    var main = new Dashboard();
-                    main.Window.Loaded += (s, e) => main.Scan(false);
-                    return app.Run(main.Window);
-                }
+                if (args.Length == 0 || (args.Length==1 && args[0]=="--watch"))
+                    return WatchSession.Run(app,args.Length==1);
                 Guid id;
                 int revision;
                 if (args[0] == "--batch")
@@ -118,6 +114,7 @@ namespace DriverScope
             SizeDashboard(Window.Width,Window.Height);
             Get<Image>("Brand").Source = Program.Icon;
             Appearance.Attach(Window,Btn("ThemePicker"));
+            Btn("WatchPicker").Click += (s,e) => ScheduleMenu();
             Btn("Scan").Click += (s,e) => Scan(true);
             Btn("UpdateAll").Click += (s,e) => { if (!online) ScanCore(true,true); else PlanUpdates(null); };
             Btn("Refresh").Click += (s,e) => Scan(false);
@@ -183,7 +180,7 @@ namespace DriverScope
             Get<Viewbox>("ComputerArt").Width = content < 780 ? 122 : content < 890 ? 148 : 178;
             Text("Headline").FontSize = content < 890 ? 20 : 23;
             Text("TitleText").FontSize = content < 790 ? 24 : 28;
-            Get<Border>("Machine").Visibility = height < 566 ? Visibility.Collapsed : Visibility.Visible;
+            Get<Border>("Machine").Visibility = height < 615 ? Visibility.Collapsed : Visibility.Visible;
             Get<StackPanel>("MachineLabels").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -229,9 +226,10 @@ namespace DriverScope
 
         public void Scan(bool network) { ScanCore(network,false); }
 
-        async void ScanCore(bool network,bool openPlan)
+        async void ScanCore(bool network,bool openPlan,bool automatic=false)
         {
             if (busy || choosingUpdates) return;
+            if (watch!=null && network) UpdateWatchText("Проверка…");
             SetBusy(true, network ? "Ищем обновления…" : "Определяем устройства…",
                 network ? "Проверяем Windows Update и официальные каталоги производителей." : "Читаем сведения о драйверах на этом компьютере.");
             PrepareCatalogs(network);
@@ -243,16 +241,16 @@ namespace DriverScope
             ComputerSnapshot current = null;
             try
             {
-                current = await Task.Run(() => Inventory.Read());
+                current = await localQuery.Run(Inventory.Read,TimeSpan.FromMinutes(10),"Опрос устройств");
                 if (network)
                 {
                     Display(current, null);
                     var catalogs = SearchCatalogs(current);
-                    var windows = Task.Run(() => WindowsUpdates.Search(null));
+                    var windows = updateQuery.Run(() => WindowsUpdates.Search(null),TimeSpan.FromMinutes(20),"Поиск Windows Update");
                     await Task.WhenAll(catalogs, windows);
                     Display(current, windows.Result);
-                    Get<RadioButton>(PackageCount > 0 && !offers.Any(p=>p.Allowed) ? "VendorsTab" : "UpdatesTab").IsChecked = true;
-                    Get<ScrollViewer>("Updates").ScrollToHome();
+                    if (!automatic) Get<RadioButton>(PackageCount > 0 && !offers.Any(p=>p.Allowed) ? "VendorsTab" : "UpdatesTab").IsChecked = true;
+                    if (!automatic) Get<ScrollViewer>("Updates").ScrollToHome();
                 }
                 else Display(current, null);
             }
@@ -270,13 +268,15 @@ namespace DriverScope
                 Get<RadioButton>("UpdatesTab").Tag = "!";
                 bool partial = current != null && HasInstallableVendors();
                 if (current == null) PrepareCatalogs(false);
-                else Get<RadioButton>(partial ? "VendorsTab" : "UpdatesTab").IsChecked = true;
+                else if (!automatic) Get<RadioButton>(partial ? "VendorsTab" : "UpdatesTab").IsChecked = true;
                 SetBusy(false, current == null ? "Не удалось прочитать список устройств" : "Windows Update не завершил поиск",
                     ex.Message.Length < 145 ? ex.Message : "Подробности на вкладке «Обновления». Данные производителей доступны отдельно.");
+                if (network) WatchCompleted(false,automatic);
                 if (openPlan && partial && Window.IsVisible) PlanUpdates(null);
                 return;
             }
             UpdateStatus();
+            if (network) WatchCompleted(true,automatic);
             if (openPlan && Window.IsVisible) PlanUpdates(null);
         }
 

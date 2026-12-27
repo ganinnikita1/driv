@@ -113,3 +113,28 @@ begin
   if CurPageID = wpSelectTasks then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
+
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  SettingsKey = 'Software\driv';
+  WatchArgument = ' --watch';
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command, Expected: String;
+  Removed: Boolean;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  if not RegQueryStringValue(HKCU, RunKey, 'drivWatch', Command) then Exit;
+  Expected := '"' + ExpandConstant('{app}\driv.exe') + '"' + WatchArgument;
+  { A portable copy can own this entry. Do not change its interval or command. }
+  if CompareText(Command, Expected) <> 0 then Exit;
+  if Copy(Command, Length(Command) - Length(WatchArgument) + 1, Length(WatchArgument)) <> WatchArgument then Exit;
+  Removed := RegDeleteValue(HKCU, RunKey, 'drivWatch');
+  if Removed and RegValueExists(HKCU, SettingsKey, 'WatchHours') then
+    Removed := RegDeleteValue(HKCU, SettingsKey, 'WatchHours');
+  if not Removed then begin
+    Log('Could not clear the driv watch registration.');
+    SuppressibleMsgBox('Не удалось полностью убрать настройки фоновой проверки driv. Проверьте раздел «Автозагрузка» в параметрах Windows.', mbError, MB_OK, IDOK);
+  end;
+end;

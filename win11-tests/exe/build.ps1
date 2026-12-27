@@ -9,7 +9,7 @@ $sourceFiles = @(Get-ChildItem -LiteralPath $Source -Filter '*.cs' -File | ForEa
 $output = Join-Path $PSScriptRoot 'ExeLab.exe'
 $options = @('/nologo','/target:exe','/platform:x64','/optimize+','/warn:4','/langversion:5','/codepage:65001',
     '/main:DriverScope.ExeLab','/define:DRIVERSCOPE_EXE_LAB',"/out:$output",'/r:System.Management.dll','/r:Microsoft.CSharp.dll',
-    '/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
+    '/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
     "/win32manifest:$Source\app.manifest")
 foreach ($lib in 'PresentationFramework','PresentationCore','WindowsBase') {
     $options += "/r:$framework\WPF\$lib.dll"

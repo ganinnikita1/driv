@@ -23,7 +23,7 @@ try {
     $sources = @(Get-ChildItem -LiteralPath 'src' -File -Filter '*.cs' | Where-Object { $_.Name -ne 'QueueView.cs' } | ForEach-Object {$_.FullName})
     $options = @('/nologo','/target:exe','/platform:x64','/optimize+','/warn:4','/codepage:65001',
         '/main:DriverScope.QueueInterfaceChecks',"/out:$target\QueueInterfaceChecks.exe",
-        '/r:System.Management.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
+        '/r:System.Management.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
         "/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll",
         "/r:$framework\WPF\UIAutomationTypes.dll","/r:$framework\WPF\UIAutomationProvider.dll",
         '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\driv.ico,driv.ico',

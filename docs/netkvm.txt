@@ -1,0 +1,16 @@
+Windows 11 x64 10.0.26100.1742, QEMU TCG, NetKVM 1AF4:1041
+Test build 4.0.0.0, DRIVERSCOPE_VM_TEST
+COM1 excerpts (UTC)
+
+2026-12-27T16:21:04.0118655Z BLOCKED same-version prompted=False reason=У выбранного драйвера более ранняя дата или версия не выше установленной. Для отката используйте резервные копии.
+2026-12-27T16:21:17.6473321Z PASS unchanged-after-same-version active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T16:23:18.9117993Z PASS update active=100.103.104.30200 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=C28962579556B6DF8579AD1FF8C5EEC5ED675E4073C62B2642AF77FB740C830B
+2026-12-27T16:23:55.8242962Z BLOCKED downgrade prompted=False reason=У выбранного драйвера более ранняя дата или версия не выше установленной. Для отката используйте резервные копии.
+2026-12-27T16:24:22.5522349Z PASS unchanged-after-downgrade active=100.103.104.30200 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=C28962579556B6DF8579AD1FF8C5EEC5ED675E4073C62B2642AF77FB740C830B
+2026-12-27T16:26:59.8024327Z PASS native-rollback active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T16:29:01.5600782Z PASS restore-update active=100.103.104.30200 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=C28962579556B6DF8579AD1FF8C5EEC5ED675E4073C62B2642AF77FB740C830B
+2026-12-27T16:30:45.3302171Z PASS restore-baseline active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T16:31:26.9163058Z BLOCKED modified-INF prompted=True reason=После проверки файл INF изменился. Установка остановлена.
+2026-12-27T16:31:39.1070929Z PASS unchanged-after-modified-INF active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T16:31:39.3953600Z RESULT PASS baseline=100.101.104.28400 update=100.103.104.30200 native=PASS backup-restore=PASS final=100.101.104.28400
+EXIT=0

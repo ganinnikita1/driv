@@ -17,7 +17,7 @@ $generated = Join-Path $PSScriptRoot 'LiveBase.g.cs'
 Set-Content -LiteralPath $generated -Encoding UTF8 -Value $base
 $options = @('/nologo','/target:exe','/platform:x64','/optimize+','/warn:4','/langversion:5','/codepage:65001',
     '/main:LiveClick',"/out:$output",'/r:System.Management.dll','/r:Microsoft.CSharp.dll',
-    '/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
+    '/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
     "/win32manifest:$Source\app.manifest")
 foreach ($lib in 'PresentationFramework','PresentationCore','WindowsBase','UIAutomationProvider','UIAutomationClient','UIAutomationTypes') {
     $options += "/r:$framework\WPF\$lib.dll"

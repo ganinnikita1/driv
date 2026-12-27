@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Cache;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -11,6 +12,42 @@ using System.Xml;
 
 namespace DriverScope
 {
+    // Product pages, model lists and release notes must come from the same
+    // fresh scan. Do not silently reuse a locally cached response on failure.
+    internal static class CatalogData
+    {
+        internal static HttpWebRequest Request(string url)
+        {
+            var request = (HttpWebRequest)WebRequest.Create(url);
+            request.CachePolicy = new HttpRequestCachePolicy(HttpRequestCacheLevel.NoCacheNoStore);
+            request.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+            request.Headers[HttpRequestHeader.Pragma] = "no-cache";
+            return request;
+        }
+
+        static readonly string[] Formats = { "yyyy-MM-dd", "yyyyMMdd", "yyyy/M/d", "M/d/yyyy", "MMM d, yyyy",
+            "MMMM d, yyyy", "yyyy/M/d H:mm:ss", "yyyy-MM-ddTHH:mm:ssK", "yyyy-MM-ddTHH:mm:ss.FFFFFFFK" };
+
+        internal static DateTime Stamp(string value)
+        {
+            DateTime stamp;
+            return DateTime.TryParseExact(value,Formats,CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AdjustToUniversal,out stamp) ? stamp : DateTime.MinValue;
+        }
+
+        internal static string Date(string value)
+        {
+            var stamp = Stamp(value);
+            return stamp==DateTime.MinValue ? "" : stamp.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        }
+
+        internal static Version NumericVersion(string text)
+        {
+            Version number;
+            return Version.TryParse(text,out number) ? number : null;
+        }
+    }
+
     // Only public catalogue pages and NVIDIA model lists are fetched here.
     // Product slugs are built from constrained model names, never instance IDs.
     internal static class ChipCatalog
@@ -21,7 +58,6 @@ namespace DriverScope
         const string OemHint = "На ноутбуке сначала проверьте версию производителя компьютера.";
         const string Different = "Номер пакета и версия драйвера Windows могут различаться.";
         const int Limit = 2 * 1024 * 1024;
-        static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-US");
         static readonly TimeSpan MatchLimit = TimeSpan.FromMilliseconds(600);
 
         static Match Find(string text, string pattern)
@@ -31,8 +67,8 @@ namespace DriverScope
 
         static string ReadPage(string url)
         {
-            var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "driv/4.0.1";
+            var req = CatalogData.Request(url);
+            req.UserAgent = "driv/4.1.0";
             req.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
             req.Timeout = req.ReadWriteTimeout = 7000;
             req.AllowAutoRedirect = false;
@@ -57,18 +93,22 @@ namespace DriverScope
             }
         }
 
-        static string Date(string text)
+        // Only compare entries already scoped to one product, platform and driver family.
+        // Preserve the publisher's order when dates and numeric versions cannot distinguish them.
+        static Match Newest(string text, string pattern, int versionGroup, int dateGroup, bool preferWhql=false)
         {
-            DateTime d;
-            return DateTime.TryParseExact(text, new[] {"yyyy-MM-dd","yyyy/MM/dd","MMMM d, yyyy","MMM d, yyyy","M/d/yyyy"},
-                English,DateTimeStyles.AllowWhiteSpaces,out d) ? d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "";
+            return Regex.Matches(text,pattern,RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,MatchLimit)
+                .Cast<Match>().OrderByDescending(m=>preferWhql && Find(m.Value,@"\bWHQL\b").Success)
+                .ThenByDescending(m=>CatalogData.Stamp(m.Groups[dateGroup].Value))
+                .ThenByDescending(m=>CatalogData.NumericVersion(m.Groups[versionGroup].Value))
+                .FirstOrDefault() ?? Match.Empty;
         }
 
         static void SetPackage(VendorResult item, string title, string version, string date, string note)
         {
             item.Title = title;
             item.Version = version;
-            item.Date = Date(date);
+            item.Date = CatalogData.Date(date);
             item.Detail = note;
             item.Status = "Пакет на сайте";
             item.Package = true;
@@ -108,12 +148,12 @@ namespace DriverScope
                 model.Value.ToLowerInvariant().Replace(' ','-') + ".html" : "";
         }
 
-        static void Amd(VendorResult item, Device d, ComputerSnapshot pc, int os)
+        static void Amd(VendorResult item, Device d, ComputerSnapshot pc, int os, Func<string,string> read)
         {
             string model = AmdModel(Clean(pc.Cpu), Clean(d.Name));
             if (model == "") return;
             string url = AmdRoot + model;
-            string html = ReadPage(url);
+            string html = read(url);
             var header = Find(html, @"<h1[^>]*>\s*([^<>]{1,90}?)\s+Drivers and Downloads");
             string product = Clean(header.Groups[1].Value);
             if (!header.Success || !model.EndsWith("/" + product.ToLowerInvariant().Replace(' ','-') + ".html",StringComparison.Ordinal)) return;
@@ -125,7 +165,7 @@ namespace DriverScope
             string panel = html.Substring(system.Index + system.Length);
             var end = Find(panel, @"<button[^>]{0,400}accordion-button");
             if (end.Success) panel = panel.Substring(0,end.Index);
-            var package = Find(panel, @"<h4>\s*AMD Software:\s*Adrenalin Edition\s*</h4>[\s\S]{0,500}?<p>Adrenalin\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b[^<]*</p>[\s\S]{0,600}?Release Date</strong>\s*<p>\s*(\d{4}-\d\d-\d\d)");
+            var package = Newest(panel, @"<h4>\s*AMD Software:\s*Adrenalin Edition\s*</h4>(?:(?!<h4\b)[\s\S]){0,500}?<p>Adrenalin\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b[^<]*</p>(?:(?!<h4\b)[\s\S]){0,600}?Release Date</strong>\s*<p>\s*(\d{4}-\d\d-\d\d)",1,2,true);
             if (!package.Success) return;
             SetPackage(item, "AMD Software Adrenalin · " + product, package.Groups[1].Value, package.Groups[2].Value,
                 d.Name + " · Windows " + os + " x64. " + Different + " " + OemHint);
@@ -156,7 +196,7 @@ namespace DriverScope
             var notes = Find(block,@"href=""(/en/resources/support-articles/release-notes/RN-RAD-WIN-" +
                 Regex.Escape(item.Version.Replace('.','-')) + @"(?:-polaris-vega)?\.html)""");
             if (!notes.Success) return;
-            string release = Clean(ReadPage("https://www.amd.com" + notes.Groups[1].Value));
+            string release = Clean(read("https://www.amd.com" + notes.Groups[1].Value));
             if (!Find(release, @"<h1>\s*AMD Software: Adrenalin Edition\s+" + Regex.Escape(item.Version) + @"\b").Success) return;
             if (model.StartsWith("processors/",StringComparison.Ordinal))
             {
@@ -185,9 +225,9 @@ namespace DriverScope
                 item.NativeFloor = versions.Min().ToString();
         }
 
-        static string NvidiaId(int type, string parent, Func<string,bool> match)
+        static string NvidiaId(int type, string parent, Func<string,bool> match, Func<string,string> read)
         {
-            string xml = ReadPage(NvRoot + "API/lookupValueSearch.aspx?TypeID=" + type + "&ParentID=" + parent);
+            string xml = read(NvRoot + "API/lookupValueSearch.aspx?TypeID=" + type + "&ParentID=" + parent);
             var list = new XmlDocument { XmlResolver = null };
             using (var reader = XmlReader.Create(new StringReader(xml),new XmlReaderSettings { DtdProcessing=DtdProcessing.Prohibit, XmlResolver=null }))
                 list.Load(reader);
@@ -206,26 +246,26 @@ namespace DriverScope
             return Regex.Replace(Clean(text), @"^(?:NVIDIA )?GeForce\s+|\s+", "", RegexOptions.IgnoreCase).ToUpperInvariant();
         }
 
-        static void Nvidia(VendorResult item, Device d, int os)
+        static void Nvidia(VendorResult item, Device d, int os, Func<string,string> read)
         {
             var gpu = Find(d.Name, @"\bGeForce\s+(?:RTX|GTX|GT)\s+([1-9][0-9])\d{2}\b");
             if (!gpu.Success) return;
             string series = gpu.Groups[1].Value;
             bool notebook = Find(d.Name,@"\bLaptop\b|\bNotebook\b").Success;
             string family = NvidiaId(2, "1", name => Find(name,@"\b" + series + @" Series\b").Success &&
-                Find(name,@"\bNotebooks?\b").Success == notebook);
+                Find(name,@"\bNotebooks?\b").Success == notebook, read);
             if (family == "") return;
-            string product = NvidiaId(3, family, name => NvName(name) == NvName(d.Name));
+            string product = NvidiaId(3, family, name => NvName(name) == NvName(d.Name), read);
             if (product == "") return;
-            string html = ReadPage(NvRoot + "processFind.aspx?psid=" + family + "&pfid=" + product +
+            string html = read(NvRoot + "processFind.aspx?psid=" + family + "&pfid=" + product +
                 "&osid=" + (os == 11 ? "135" : "57") + "&lid=1&whql=1&lang=en-us&dtcid=1&dtid=1");
-            var driver = Find(html,@"//www\.nvidia\.com/download/driverResults\.aspx/(\d{1,9})/en-us['""]>GeForce Game Ready Driver</a>[^<]{0,30}<sup[^>]*>WHQL</sup>[\s\S]{0,180}?<td[^>]*>\s*(\d{3,4}\.\d\d)\s*</td>\s*<td[^>]*>([A-Za-z]+ \d{1,2}, \d{4})");
+            var driver = Newest(html,@"//www\.nvidia\.com/download/driverResults\.aspx/(\d{1,9})/en-us['""]>GeForce Game Ready Driver</a>[^<]{0,30}<sup[^>]*>WHQL</sup>[\s\S]{0,180}?<td[^>]*>\s*(\d{3,4}\.\d\d)\s*</td>\s*<td[^>]*>([A-Za-z]+ \d{1,2}, \d{4})",2,3);
             if (!driver.Success) return;
             item.Url = "https://www.nvidia.com/en-us/drivers/details/" + driver.Groups[1].Value + "/";
             SetPackage(item,"GeForce Game Ready WHQL · " + d.Name,driver.Groups[2].Value,driver.Groups[3].Value,
                 "Windows " + os + " x64. " + Different + (notebook ? " " + OemHint : ""));
 
-            string json = ReadPage("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?" +
+            string json = read("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?" +
                 "func=DriverManualLookup&psid=" + family + "&pfid=" + product + "&osID=" + (os == 11 ? "135" : "57") +
                 "&languageCode=1033&beta=0&isWHQL=1&dltype=-1&sort1=0&numberOfResults=1&dch=1");
             object lookup;
@@ -260,7 +300,7 @@ namespace DriverScope
             return dict != null && dict.TryGetValue(key,out value) ? value : null;
         }
 
-        static void Realtek(VendorResult item, Device d, int os)
+        static void Realtek(VendorResult item, Device d, int os, Func<string,string> read)
         {
             string ids = String.Join("\n",d.HardwareIds);
             var usb = Find(ids,@"\bUSB\\VID_0BDA&PID_(8152|8153|8155|8156|8157|815A)\b");
@@ -268,11 +308,11 @@ namespace DriverScope
             if (!usb.Success && !pci.Success) return;
             string model = "RTL" + (usb.Success ? usb : pci).Groups[1].Value.ToUpperInvariant();
             item.Url = "https://www.realtek.com/Download/List?cate_id=" + (usb.Success ? "585" : "584");
-            string html = ReadPage(item.Url);
+            string html = read(item.Url);
             if (!Find(html, @"\b" + model + @"[A-Za-z]*\b").Success) return;
             string title = os == 11 ? @"Win11(?: and Windows server 2025)? Auto Installation Program \(NetAdapterCx\)" :
                 @"Win10(?:/Win11| and Windows server 2022)? Auto Installation Program \(NDIS\)";
-            var m = Find(html, @"<td>\s*" + title + @"\s*</td>\s*<td>([\dX.]{3,30})</td>\s*<td>(\d{4}/\d\d/\d\d)</td>");
+            var m = Newest(html, @"<td>\s*" + title + @"\s*</td>\s*<td>([\dX.]{3,30})</td>\s*<td>(\d{4}/\d\d/\d\d)</td>",1,2);
             if (!m.Success) return;
             SetPackage(item,"Realtek " + model + " · " + (usb.Success ? "USB Ethernet" : "PCIe Ethernet"),
                 m.Groups[1].Value,m.Groups[2].Value,d.Name + " · Windows " + os + ". " + Different);
@@ -286,7 +326,7 @@ namespace DriverScope
             item.Detail += " Realtek требует принять условия загрузки на сайте.";
         }
 
-        static void Intel(VendorResult item, Device d, int os)
+        static void Intel(VendorResult item, Device d, int os, Func<string,string> read)
         {
             string type = d.ClassName.ToUpperInvariant();
             string page = "", name = "";
@@ -323,33 +363,32 @@ namespace DriverScope
             }
             if (page == "") return;
             item.Url = IntelRoot + page;
-            string html = ReadPage(item.Url);
+            string html = read(item.Url);
             string plain = Regex.Replace(WebUtility.HtmlDecode(html), @"<[^>]{1,2000}>", " ", RegexOptions.None,MatchLimit);
             plain = Regex.Replace(plain,@"\s+"," ",RegexOptions.None,MatchLimit);
-            var pkg = Find(plain,@"\bVersion\s*:?\s*(\d+(?:\.\d+){1,4})\s*(?:WHQL Certified )?([A-Za-z]+ \d{1,2}, \d{4}|[0-9]{1,2}/[0-9]{1,2}/\d{4})\s+ID\s*#?" + page.Split('/')[0] + @"\b");
+            var pkg = Newest(plain,@"\bVersion\s*:?\s*(\d+(?:\.\d+){1,4})\s*(?:WHQL Certified )?([A-Za-z]+ \d{1,2}, \d{4}|[0-9]{1,2}/[0-9]{1,2}/\d{4})\s+ID\s*#?" + page.Split('/')[0] + @"\b",1,2);
             if (pkg.Success)
                 SetPackage(item, name + " · " + d.Name, pkg.Groups[1].Value, pkg.Groups[2].Value,
                     "Общий пакет для семейства устройств. Сверьте точную модель в списке поддержки. " + Different);
         }
 
-        static VendorResult Lookup(ComputerSnapshot pc, Device d, int os)
+        internal static VendorResult Lookup(ComputerSnapshot pc, Device d, int os, Func<string,string> read)
         {
             string brand;
             string url = Support.ForDevice(d.Provider,d.Manufacturer,out brand);
             var item = new VendorResult { Brand=brand, Current=d.Version, Category=d.Category, Url=url, DeviceId=d.Id,
                 Title=d.Name, Status="Сверьте модель", Detail="Точный пакет не определён. Проверьте модель в официальном каталоге." };
-            if (os == 0 || !Environment.Is64BitOperatingSystem ||
-                String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"),"ARM64",StringComparison.OrdinalIgnoreCase))
+            if (os != 10 && os != 11)
             {
                 item.Detail = "Для этой версии Windows нужна ручная проверка в каталоге.";
                 return item;
             }
             try
             {
-                if (brand == "AMD" && d.ClassName.Equals("Display",StringComparison.OrdinalIgnoreCase)) Amd(item,d,pc,os);
-                else if (brand == "NVIDIA" && d.ClassName.Equals("Display",StringComparison.OrdinalIgnoreCase)) Nvidia(item,d,os);
-                else if (brand == "Realtek" && d.ClassName.Equals("Net",StringComparison.OrdinalIgnoreCase)) Realtek(item,d,os);
-                else if (brand == "Intel") Intel(item,d,os);
+                if (brand == "AMD" && d.ClassName.Equals("Display",StringComparison.OrdinalIgnoreCase)) Amd(item,d,pc,os,read);
+                else if (brand == "NVIDIA" && d.ClassName.Equals("Display",StringComparison.OrdinalIgnoreCase)) Nvidia(item,d,os,read);
+                else if (brand == "Realtek" && d.ClassName.Equals("Net",StringComparison.OrdinalIgnoreCase)) Realtek(item,d,os,read);
+                else if (brand == "Intel") Intel(item,d,os,read);
             }
             catch (Exception ex)
             {
@@ -376,6 +415,9 @@ namespace DriverScope
             if (ServicePointManager.SecurityProtocol == (SecurityProtocolType.Ssl3 | SecurityProtocolType.Tls))
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             int os = pc.OS.Contains("Windows 11") ? 11 : pc.OS.Contains("Windows 10") ? 10 : 0;
+            if (!Environment.Is64BitOperatingSystem ||
+                String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"),"ARM64",StringComparison.OrdinalIgnoreCase))
+                os = 0;
             var devices = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
             var other = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
             var brands = new HashSet<string>();
@@ -393,7 +435,7 @@ namespace DriverScope
                 else if (!other.ContainsKey(brand)) other[brand] = d;
             }
             foreach (var pair in other.Where(p => !brands.Contains(p.Key))) devices[pair.Key] = pair.Value;
-            var found = devices.Values.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(d => Lookup(pc,d,os)).ToList();
+            var found = devices.Values.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(d => Lookup(pc,d,os,ReadPage)).ToList();
             results.AddRange(found);
         }
     }

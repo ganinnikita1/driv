@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -64,8 +63,8 @@ namespace DriverScope
 
         static byte[] Fetch(string address)
         {
-            var request = (HttpWebRequest)WebRequest.Create(address);
-            request.UserAgent = "driv/4.0.1";
+            var request = CatalogData.Request(address);
+            request.UserAgent = "driv/4.1.0";
             request.AllowAutoRedirect = false;
             request.Timeout = request.ReadWriteTimeout = 15000;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -145,12 +144,8 @@ namespace DriverScope
 
         static VendorResult Pack(string brand, string title, string name, string url, string date, string os, string arch)
         {
-            DateTime stamp;
-            if (DateTime.TryParseExact(date, new[] {"yyyy-MM-dd", "MM/dd/yyyy","yyyy-MM-ddTHH:mm:ss"},
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out stamp)) date = stamp.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            else date = "";
             return new VendorResult {
-                Brand = brand, Title = title, Version = name, Date = date, Url = url, Package = true,
+                Brand = brand, Title = title, Version = name, Date = CatalogData.Date(date), Url = url, Package = true,
                 Kind = "oem-pack", Category = "Компьютер", Status = "Комплект для модели",
                 Detail = os + " " + arch + ". Комплект для развёртывания Windows. Приложение не запускает распаковщики. Сверьте версии отдельных драйверов."
             };
@@ -173,7 +168,7 @@ namespace DriverScope
             return null;
         }
 
-        static VendorResult Dell(XmlDocument doc, string model, string windows, string arch)
+        internal static VendorResult Dell(XmlDocument doc, string model, string windows, string arch)
         {
             string key = Normal(Regex.Replace(model, @"^Dell(?:\s+Inc\.?)?\s+", "", RegexOptions.IgnoreCase));
             var selections = new List<XmlElement>();
@@ -186,7 +181,8 @@ namespace DriverScope
                     Normal(m.GetAttribute("name")) == key || Normal(m.GetAttribute("name")) == "DELL" + key)) continue;
                 selections.Add(p);
             }
-            var newest = selections.OrderByDescending(p => p.GetAttribute("dateTime"), StringComparer.Ordinal).FirstOrDefault();
+            var newest = selections.OrderByDescending(p => CatalogData.Stamp(p.GetAttribute("dateTime")))
+                .ThenByDescending(p=>p.GetAttribute("dellVersion"), StringComparer.Ordinal).FirstOrDefault();
             if (newest == null) return null;
             string code = newest.GetAttribute("releaseID");
             var result = Pack("Dell", model + " · Dell Command Deploy", newest.GetAttribute("dellVersion") + " · " + code,
@@ -233,7 +229,7 @@ namespace DriverScope
             }
             if (matchedNames.Count != 1) return null;
             var pack = packages.OrderByDescending(p => p.GetAttribute("version") == release)
-                .ThenByDescending(p => p.GetAttribute("date"), StringComparer.Ordinal).FirstOrDefault();
+                .ThenByDescending(p => CatalogData.Stamp(p.GetAttribute("date"))).FirstOrDefault();
             if (pack == null) return null;
             var result = Pack("Lenovo", ((XmlElement)pack.ParentNode).GetAttribute("name") + " · SCCM",
                 Path.GetFileName(pack.InnerText), LenovoIndex, pack.GetAttribute("date"), "Windows " + windows + " " + release, "x64");
@@ -254,6 +250,9 @@ namespace DriverScope
             var headers = table.SelectNodes(".//tr[1]/th").OfType<XmlElement>().ToList();
             int column = headers.FindIndex(h => h.InnerText.Trim() == "Windows " + windows + " 64-bit, " + release);
             if (column <= 0) return null;
+            VendorResult newest = null;
+            DateTime latest = DateTime.MinValue;
+            Version bestVersion = null;
             foreach (XmlElement row in table.SelectNodes(".//tr"))
             {
                 var cells = row.SelectNodes("td");
@@ -267,17 +266,24 @@ namespace DriverScope
                     if (!note.Success) continue;
                     string code = note.Groups[1].Value;
                     var file = links.FirstOrDefault(a => a.InnerText == code + ".exe");
-                    string title = file == null ? "" : file.GetAttribute("title");
+                    string expected = url.Substring(0, url.Length - ".html".Length) + ".exe";
+                    bool exact = file != null && file.GetAttribute("href") == expected;
+                    string title = exact ? file.GetAttribute("title") : "";
                     var version = Regex.Match(title, @"Version: ([0-9A-Za-z. ]{1,32}) Release Date: ([0-9/]{10})");
+                    var stamp = CatalogData.Stamp(version.Groups[2].Value);
+                    var number = CatalogData.NumericVersion(version.Groups[1].Value);
+                    if (newest != null && (stamp < latest || (stamp == latest &&
+                        Comparer<Version>.Default.Compare(number,bestVersion) <= 0))) continue;
                     var result = Pack("HP", model + " · SoftPaq", code + (version.Success ? " · " + version.Groups[1].Value : ""),
                         url, version.Groups[2].Value, "Windows " + windows + " " + release, "x64");
                     // Anchor text alone cannot attest to the EXE's origin or product.
-                    string expected = url.Substring(0, url.Length - ".html".Length) + ".exe";
-                    if (file != null && file.GetAttribute("href") == expected) result.DownloadUrl = expected;
-                    return result;
+                    if (exact) result.DownloadUrl = expected;
+                    newest = result;
+                    latest = stamp;
+                    bestVersion = number;
                 }
             }
-            return null;
+            return newest;
         }
     }
 }

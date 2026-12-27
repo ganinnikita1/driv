@@ -21,6 +21,7 @@
                         <TextBlock Text="ИНСТРУМЕНТЫ" Style="{StaticResource Section}" Margin="12,20,0,7"/>
                         <Button x:Name="History" Content="Резервные копии" CommandParameter="&#xE81C;" Style="{StaticResource SideAction}" ToolTip="Резервные копии и восстановление" IsEnabled="False"/>
                         <Button x:Name="Save" Content="Сохранить отчёт" CommandParameter="&#xE74E;" Style="{StaticResource SideAction}" ToolTip="Сохранить отчёт в CSV" IsEnabled="False"/>
+                        <Button x:Name="WatchPicker" Content="Автопоиск" Tag="Выкл." CommandParameter="&#xE823;" Style="{StaticResource SideAction}" ToolTip="Периодически искать драйверы и сообщать о новых пакетах"/>
                         <Button x:Name="ThemePicker" Style="{StaticResource SideAction}" Content="Оформление" CommandParameter="&#xE708;" ToolTip="Оформление"/>
                         <Button x:Name="Help" Style="{StaticResource SideAction}" Content="Справка" CommandParameter="&#xE9CE;" ToolTip="О программе и источниках" AutomationProperties.Name="Справка"/>
                     </StackPanel>

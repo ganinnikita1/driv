@@ -22,7 +22,7 @@ namespace DriverScope
         public string Source { get { return Vendor != null ? Vendor.Brand + (Vendor.Direct ? "  ·  EXE" : "  ·  каталог") :
             Windows.Offer.Optional ? "Windows Update  ·  необязательный" : "Windows Update"; } }
 
-        static string Hash(IEnumerable<string> fields)
+        internal static string Hash(IEnumerable<string> fields)
         {
             using (var h = SHA256.Create())
             {

@@ -8,7 +8,7 @@ if (-not (Test-Path -LiteralPath "$framework\csc.exe")) {
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $options = @('/nologo','/platform:anycpu','/optimize+','/warn:4','/codepage:65001',
-        '/r:System.Management.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
+        '/r:System.Management.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Xml.Linq.dll',
         "/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll",
         '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\driv.ico,driv.ico',
         '/win32icon:src\driv.ico','/win32manifest:src\app.manifest','src\*.cs')
