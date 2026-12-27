@@ -12,6 +12,12 @@ namespace DriverScope
     internal sealed class BatchEntry
     {
         internal const int Limit=128;
+        // Only compare recognized setup class identifiers. WUA also supplies
+        // translated class descriptions, which cannot be matched as identifiers.
+        static readonly HashSet<string> SetupClasses=new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Bluetooth","Camera","DiskDrive","Display","Extension","HDC","HIDClass","Image",
+            "Keyboard","Monitor","Mouse","Media","Net","Printer","SCSIAdapter","System","USB","SoftwareComponent"
+        };
         public Review Windows;
         public VendorResult Vendor;
         public List<Device> Devices;
@@ -38,6 +44,7 @@ namespace DriverScope
                 yield return d.Id; yield return d.Inf; yield return d.Version; yield return d.Date;
                 yield return d.ClassName; yield return d.Provider; yield return d.Manufacturer;
                 yield return d.ErrorCode.ToString(CultureInfo.InvariantCulture);
+                yield return d.Signed.HasValue ? d.Signed.Value.ToString() : "";
             }
         }
 
@@ -65,6 +72,9 @@ namespace DriverScope
             if (Available && (Devices.Any(d=>String.IsNullOrWhiteSpace(d.Id)) ||
                 Devices.Select(d=>d.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=Devices.Count))
                 Block="Не удалось однозначно определить экземпляры устройств.";
+            if (Available && SetupClasses.Contains(offer.ClassName) && Devices.Any(d=>SetupClasses.Contains(d.ClassName) &&
+                !String.Equals(offer.ClassName,d.ClassName,StringComparison.OrdinalIgnoreCase)))
+                Block="Класс пакета не совпадает с классом устройства. Проверьте драйвер отдельно.";
             if (Available && Devices.Any(d=>d.ErrorCode != 0 && d.ErrorCode != 28))
                 Block="Сначала проверьте состояние устройства.";
             if (Available && Devices.Any(d=>!String.IsNullOrWhiteSpace(d.Version) && String.IsNullOrWhiteSpace(d.Inf)))
@@ -75,7 +85,8 @@ namespace DriverScope
                 Block="Для массовой установки нужны полные версии драйвера и пакета.";
             Id="W"+Hash(new[]{offer.Id.ToString("D"),offer.Revision.ToString(CultureInfo.InvariantCulture),
                 offer.HardwareId,offer.ClassName,offer.Manufacturer,offer.Model,offer.Version,offer.Date,
-                offer.Title,offer.Optional.ToString(),offer.Eula}.Concat(Snapshot(Devices)));
+                offer.Title,offer.Optional.ToString(),offer.Eula,offer.Deployment.ToString(CultureInfo.InvariantCulture),
+                offer.BrowseOnly.ToString(),match.CompatibleOnly.ToString()}.Concat(Snapshot(Devices)));
         }
 
         public BatchEntry(ComputerSnapshot pc, VendorResult item)

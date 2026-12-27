@@ -170,6 +170,20 @@ namespace DriverScope
             return visited<VisitLimit && milliseconds<FolderMilliseconds;
         }
 
+        internal static bool Advance(System.Collections.IEnumerator entries,DiskCategory result)
+        {
+            try
+            {
+                bool more=entries.MoveNext();
+                result.Available=true;
+                return more;
+            }
+            catch (IOException) { result.Skip(); }
+            catch (UnauthorizedAccessException) { result.Skip(); }
+            catch (SecurityException) { result.Skip(); }
+            return false;
+        }
+
         static DiskCategory Folder(int index)
         {
             var timer=Stopwatch.StartNew();
@@ -188,12 +202,7 @@ namespace DriverScope
             {
                 while (WithinBudget(visited,timer.ElapsedMilliseconds))
                 {
-                    bool more;
-                    try { more=entries.MoveNext(); }
-                    catch (IOException) { result.Skip(); break; }
-                    catch (UnauthorizedAccessException) { result.Skip(); break; }
-                    result.Available=true;
-                    if (!more) break;
+                    if (!Advance(entries,result)) break;
                     ++visited;
                     var file=entries.Current as FileInfo;
                     if (file==null || !Candidate(file.Name,thumbnail)) continue;
@@ -234,18 +243,18 @@ namespace DriverScope
 
         public static DiskCategory[] Scan()
         {
-            Task<DiskCategory>[] tasks;
-            lock (Pending)
+            return Collect(Schedule(Pending,index=>Task.Run(()=>Read(index))),ScanMilliseconds);
+        }
+
+        internal static Task<DiskCategory>[] Schedule(Task<DiskCategory>[] pending,Func<int,Task<DiskCategory>> start)
+        {
+            lock (pending)
             {
-                for (int i=0;i<Pending.Length;i++)
-                {
-                    int index=i;
-                    if (Pending[i]==null || Pending[i].IsCompleted)
-                        Pending[i]=Task.Run(()=>Read(index));
-                }
-                tasks=(Task<DiskCategory>[])Pending.Clone();
+                for (int i=0;i<pending.Length;i++)
+                    if (pending[i]==null || pending[i].IsCompleted)
+                        pending[i]=start(i);
+                return (Task<DiskCategory>[])pending.Clone();
             }
-            return Collect(tasks,ScanMilliseconds);
         }
 
         internal static DiskCategory[] Collect(Task<DiskCategory>[] tasks,int milliseconds)

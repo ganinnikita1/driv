@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -69,6 +70,119 @@ namespace DriverScope
             }
             var timeout=AppInstallResult.Timeout();
             Check(timeout.TimedOut && !timeout.Success && !timeout.AlreadyInstalled && !timeout.NeedsRestart,"timeout",0);
+        }
+
+        static Exception[] AccessFailures()
+        {
+            return new Exception[]{new IOException("entry disappeared"),new UnauthorizedAccessException(),new SecurityException()};
+        }
+
+        void RegistryEnumeration()
+        {
+            int item=0;
+            foreach (var error in AccessFailures())
+            foreach (var app in apps)
+            foreach (bool present in new[]{true,false})
+            {
+                int visited=0;
+                bool found=AppPackages.AnyEntry(new[]{"other","blocked","target","last"},key=>{
+                    ++visited;
+                    if (key=="blocked") throw error;
+                    if (!present || key!="target") return false;
+                    switch (app.Id)
+                    {
+                        case "chrome": return AppPackages.Matches(app,key,"Google Chrome","Google LLC");
+                        case "telegram": return AppPackages.Matches(app,key,"Telegram Desktop 7.5.4 x64","Telegram FZ-LLC");
+                        case "happ": return AppPackages.Matches(app,key,"Happ - Proxy Utility","Happ");
+                        case "deepseek": return AppPackages.Matches(app,key,"DeepSeek Harness 0.1.7-rc.1","DeepSeek");
+                        default: return AppPackages.Matches(app,key,"ChatGPT","OpenAI");
+                    }
+                });
+                bool expected=present && app.Id!="chatgpt";
+                Check(found==expected && visited==(expected?3:4),"independent registry entries",item++);
+            }
+        }
+
+        // Model the two AppModel calls using only the caller's private buffer.
+        sealed class PackageFamily
+        {
+            public uint Size=1,Characters=2;
+            public int Reads,Sizes,Changes,Error;
+            public int Query(string family,ref uint count,IntPtr[] names,ref uint characters,IntPtr buffer)
+            {
+                if (family!="test") throw new Exception("Unexpected package family.");
+                if (names==null)
+                {
+                    if (count!=0 || characters!=0 || buffer!=IntPtr.Zero) throw new Exception("Unexpected sizing call.");
+                    ++Sizes;
+                    count=Size;
+                    characters=Characters;
+                    return 122;
+                }
+                if (++Reads>3 || buffer==IntPtr.Zero || count!=Size || characters!=Characters || count!=names.Length)
+                    throw new Exception("Invalid family buffer or retry count.");
+                if (Reads<=Changes)
+                {
+                    count=++Size;
+                    characters=Characters+=2;
+                    return 122;
+                }
+                if (Error!=0) return Error;
+                if (count>16 || characters<2*count) throw new Exception("Unexpected test buffer size.");
+                for (int i=0;i<count;i++)
+                {
+                    names[i]=IntPtr.Add(buffer,4*i);
+                    Marshal.WriteInt16(names[i],0,(short)('A'+i));
+                    Marshal.WriteInt16(names[i],2,0);
+                }
+                return 0;
+            }
+        }
+
+        void ChangingFamilies()
+        {
+            for (int changes=0;changes<=4;changes++)
+            foreach (int error in new[]{0,5,1168})
+            {
+                var fake=new PackageFamily {Changes=changes,Error=error};
+                var result=AppPackages.ReadFamily("test",fake.Query);
+                int attempts=Math.Min(3,changes+1);
+                string expected=error!=0 || changes>=3 ? "" : "ABC".Substring(0,attempts);
+                Check(fake.Sizes==attempts && fake.Reads==attempts && String.Concat(result)==expected,
+                    "AppModel changes and bounded retries "+error,changes);
+            }
+            foreach (var fake in new[]{new PackageFamily {Size=0},new PackageFamily {Size=1025},
+                new PackageFamily {Characters=0},new PackageFamily {Characters=1048577}})
+                Check(AppPackages.ReadFamily("test",fake.Query).Length==0 && fake.Sizes==1 && fake.Reads==0,
+                    "reject invalid AppModel allocation",(int)fake.Characters);
+        }
+
+        void ProcessCompletion()
+        {
+            int item=0;
+            foreach (bool exited in new[]{true,false})
+            foreach (uint code in new[]{0U,0x8A15002BU,0x8A150061U,0x8A150011U,0x8A15010AU,3010U,1223U,0xFFFFFFFFU})
+            for (int visible=1;visible<=5;visible++)
+            {
+                string trace="";
+                var result=AppPackages.Finish(ms=>{
+                    if (ms!=1200000) throw new Exception("Unexpected WinGet timeout.");
+                    trace+="W";return exited;
+                },()=>{trace+="E";return unchecked((int)code);},()=>{
+                    trace+="R";return trace.Count(c=>c=='R')==visible;
+                },ms=>{
+                    if (ms!=500) throw new Exception("Unexpected registration delay.");
+                    trace+="D";
+                });
+                bool poll=exited && (code==0 || code==0x8A15002B);
+                bool success=exited && (code==3010 || code==0x8A150061 || (poll && visible<=4));
+                string expected=exited?"WE":"W";
+                if (poll) expected+="RDRDRDR".Substring(0,Math.Min(4,visible)*2-1);
+                Check(trace==expected && result.TimedOut!=exited && result.Success==success &&
+                    result.NeedsRestart==(exited && (code==3010 || code==0x8A15010A)) &&
+                    result.AlreadyInstalled==(exited && (code==0x8A150061 || (code==0x8A15002B && visible<=4))),
+                    "WinGet completion sequence",item++);
+            }
         }
 
         void DirectoryPolicies()
@@ -180,6 +294,62 @@ namespace DriverScope
             }
         }
 
+        static System.Collections.Generic.IEnumerable<int> Entries(int size,Exception failure)
+        {
+            for (int i=0;i<size;i++) yield return i;
+            if (failure!=null) throw failure;
+        }
+
+        void FolderFailures()
+        {
+            int item=0;
+            foreach (int size in new[]{0,1,7,11999})
+            foreach (var error in AccessFailures().Concat(new Exception[]{null}))
+            {
+                var result=new DiskCategory();
+                using (var entries=Entries(size,error).GetEnumerator())
+                {
+                    while (DiskReview.Advance(entries,result))
+                    {
+                        ++result.Count;
+                        result.Bytes+=200;
+                    }
+                }
+                Check(result.Available==(size!=0 || error==null) && result.Partial==(error!=null) &&
+                    result.Skipped==(error==null?0:1) && result.Count==size && result.Bytes==size*200,
+                    "preserve partial folder results",item++);
+            }
+        }
+
+        void StalledWorkers()
+        {
+            var pending=new Task<DiskCategory>[3];
+            var jobs=new TaskCompletionSource<DiskCategory>[3];
+            var starts=new int[3];
+            Func<int,Task<DiskCategory>> start=i=>{
+                ++starts[i];
+                jobs[i]=new TaskCompletionSource<DiskCategory>();
+                return jobs[i].Task;
+            };
+            var first=DiskReview.Schedule(pending,start);
+            Parallel.For(0,256,new ParallelOptions {MaxDegreeOfParallelism=8},i=>{
+                var again=DiskReview.Schedule(pending,start);
+                Check(again!=pending && again.SequenceEqual(first) &&
+                    DiskReview.Collect(again,0).All(r=>r.Partial && !r.Available),"bounded stuck workers",i);
+                again[i%3]=null;
+            });
+            Check(starts.SequenceEqual(new[]{1,1,1}),"one worker per stalled category",0);
+            jobs[0].SetException(new IOException("synthetic"));
+            jobs[1].SetCanceled();
+            DiskReview.Collect(first,0);
+            var second=DiskReview.Schedule(pending,start);
+            Check(starts.SequenceEqual(new[]{2,2,1}) && first[2]==second[2] && first[0]!=second[0] &&
+                first[1]!=second[1],"replace only terminal workers",0);
+            for (int i=0;i<jobs.Length;i++) jobs[i].SetResult(new DiskCategory {Available=true,Count=i+1});
+            Check(DiskReview.Collect(second,0).Select(c=>c.Count).SequenceEqual(new long[]{1,2,3}),
+                "all categories recover after timeout",0);
+        }
+
         void ConcurrentReads()
         {
             var workers=Enumerable.Range(1,3).Select(i=>Task.FromResult(new DiskCategory {Available=true,Count=i})).ToArray();
@@ -208,10 +378,15 @@ namespace DriverScope
             var suite=new AdminStressChecks();
             suite.Detection();
             suite.ExitCodes();
+            suite.RegistryEnumeration();
+            suite.ChangingFamilies();
+            suite.ProcessCompletion();
             suite.DirectoryPolicies();
             suite.FileAccounting();
             suite.RecycleBin();
             suite.PartialResults();
+            suite.FolderFailures();
+            suite.StalledWorkers();
             suite.ConcurrentReads();
             return suite.passed;
         }

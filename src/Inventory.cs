@@ -31,6 +31,8 @@ namespace DriverScope
         public string[] HardwareIds { get; set; }
         public string[] CompatibleIds { get; set; }
         public bool? Signed { get; set; }
+        // WMI can retain the previous package. Set only after reading an active INF and version.
+        internal bool ActiveBinding { get; set; }
         public int ErrorCode { get; set; }
         // Some healthy PnP nodes have no driver package. Check ErrorCode for problems.
         public bool HasDriver { get { return Version.Length > 0 || Inf.Length > 0; } }
@@ -215,16 +217,18 @@ namespace DriverScope
         internal static void ApplyBinding(Device d, string inf, string version, string date, string provider,
             Func<string,bool?> verify)
         {
+            d.ActiveBinding = false;
             if (String.IsNullOrWhiteSpace(version) || DeviceDriver.SystemInf(inf) == null) return;
             bool changed = !String.Equals(d.Inf,inf,StringComparison.OrdinalIgnoreCase) || d.Version != version;
-            if (changed) d.Signed = verify(inf);
+            if (changed || (!String.IsNullOrWhiteSpace(date) && date!=d.Date)) d.Signed = verify(inf);
+            d.ActiveBinding = true;
             d.Version = version;
             d.Inf = inf;
             if (changed || !String.IsNullOrWhiteSpace(date)) d.Date = date ?? "";
             if (changed || !String.IsNullOrWhiteSpace(provider)) d.Provider = provider ?? "";
         }
 
-        static bool? VerifyBinding(string inf)
+        internal static bool? VerifyBinding(string inf)
         {
             string path = DeviceDriver.SystemInf(inf);
             if (path == null || !System.IO.File.Exists(path)) return null;

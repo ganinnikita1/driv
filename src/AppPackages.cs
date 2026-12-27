@@ -105,20 +105,34 @@ namespace DriverScope
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
         static extern int GetPackagePathByFullName(string name,ref uint characters,[Out] StringBuilder path);
 
+        internal delegate int FamilyQuery(string family,ref uint count,IntPtr[] names,ref uint characters,IntPtr buffer);
+
         static string[] Registered(string family)
         {
+            return ReadFamily(family,GetPackagesByPackageFamily);
+        }
+
+        internal static string[] ReadFamily(string family,FamilyQuery query)
+        {
             const int InsufficientBuffer=122;
-            uint count=0,chars=0;
-            if (GetPackagesByPackageFamily(family,ref count,null,ref chars,IntPtr.Zero)!=InsufficientBuffer ||
-                count==0 || count>1024 || chars==0 || chars>1048576) return new string[0];
-            var names=new IntPtr[count];
-            var buffer=Marshal.AllocHGlobal(checked((int)chars*2));
-            try
+            // A Store update can change the required space between sizing and reading.
+            for (int attempt=0;attempt<3;attempt++)
             {
-                if (GetPackagesByPackageFamily(family,ref count,names,ref chars,buffer)!=0) return new string[0];
-                return names.Take((int)count).Select(n=>Marshal.PtrToStringUni(n)).ToArray();
+                uint count=0,chars=0;
+                if (query(family,ref count,null,ref chars,IntPtr.Zero)!=InsufficientBuffer ||
+                    count==0 || count>1024 || chars==0 || chars>1048576) break;
+                var names=new IntPtr[count];
+                var buffer=Marshal.AllocHGlobal(checked((int)chars*2));
+                try
+                {
+                    int error=query(family,ref count,names,ref chars,buffer);
+                    if (error==InsufficientBuffer) continue;
+                    if (error!=0) break;
+                    return names.Take((int)count).Select(n=>Marshal.PtrToStringUni(n)).ToArray();
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
             }
-            finally { Marshal.FreeHGlobal(buffer); }
+            return new string[0];
         }
 
         static string WingetPath()
@@ -183,6 +197,19 @@ namespace DriverScope
             }
         }
 
+        internal static bool AnyEntry(IEnumerable<string> keys,Func<string,bool> match)
+        {
+            // A single inaccessible or concurrently removed key must not hide later entries.
+            foreach (string key in keys)
+            {
+                try { if (match(key)) return true; }
+                catch (SecurityException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+            }
+            return false;
+        }
+
         static bool Installed(AppPackage app)
         {
             try
@@ -202,12 +229,11 @@ namespace DriverScope
                     using (var entries=root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
                     {
                         if (entries==null) continue;
-                        foreach (var key in entries.GetSubKeyNames())
-                        using (var entry=entries.OpenSubKey(key))
-                        {
-                            if (entry!=null && Matches(app,key,entry.GetValue("DisplayName") as string,
-                                entry.GetValue("Publisher") as string)) return true;
-                        }
+                        if (AnyEntry(entries.GetSubKeyNames(),key=>{
+                            using (var entry=entries.OpenSubKey(key))
+                                return entry!=null && Matches(app,key,entry.GetValue("DisplayName") as string,
+                                    entry.GetValue("Publisher") as string);
+                        })) return true;
                     }
                 }
                 catch (SecurityException) { }
@@ -269,6 +295,19 @@ namespace DriverScope
             return Task.Run(()=>Install(app));
         }
 
+        internal static AppInstallResult Finish(Func<int,bool> wait,Func<int> exitCode,Func<bool> installed,Action<int> delay)
+        {
+            if (!wait(20*60*1000)) return AppInstallResult.Timeout();
+            int code=exitCode();
+            if (code!=0 && unchecked((uint)code)!=0x8A15002B) return Interpret(code,false);
+            for (int attempt=0;attempt<4;attempt++)
+            {
+                if (attempt>0) delay(500);
+                if (installed()) return Interpret(code,true);
+            }
+            return Interpret(code,false);
+        }
+
         static AppInstallResult Install(AppPackage app)
         {
             try
@@ -285,15 +324,7 @@ namespace DriverScope
                 using (var process=Process.Start(start))
                 {
                     if (process==null) return new AppInstallResult("Не удалось запустить WinGet.");
-                    if (!process.WaitForExit(20*60*1000)) return AppInstallResult.Timeout();
-                    int code=process.ExitCode;
-                    if (code!=0 && unchecked((uint)code)!=0x8A15002B) return Interpret(code,false);
-                    for (int attempt=0;attempt<4;attempt++)
-                    {
-                        if (attempt>0) Thread.Sleep(500);
-                        if (Installed(app)) return Interpret(code,true);
-                    }
-                    return Interpret(code,false);
+                    return Finish(process.WaitForExit,()=>process.ExitCode,()=>Installed(app),Thread.Sleep);
                 }
             }
             catch (Win32Exception error)

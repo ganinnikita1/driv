@@ -71,22 +71,25 @@ namespace DriverScope
                     throw new InvalidOperationException(name+" ещё не завершён. Повторите проверку позже.");
                 work=running=Task.Run(query);
             }
+            ObserveCompletion(work);
             using (var limit=new CancellationTokenSource())
             {
                 var delay=Task.Delay(timeout,limit.Token);
                 if (await Task.WhenAny(work,delay)!=work)
-                {
-                    ObserveFailure(work);
                     throw new TimeoutException(name+" не завершён за отведённое время. Повторите проверку позже.");
-                }
                 limit.Cancel();
                 return await work;
             }
         }
 
-        static void ObserveFailure(Task<T> work)
+        void ObserveCompletion(Task<T> work)
         {
-            work.ContinueWith(t=>{ var ignored=t.Exception; },TaskContinuationOptions.OnlyOnFaulted);
+            // Hold the gate through a timeout, but release a discarded result as soon
+            // as its worker finishes. A newer query may already have taken its place.
+            work.ContinueWith(t=>{
+                if (t.IsFaulted) { var ignored=t.Exception; }
+                lock (gate) if (running==t) running=null;
+            },CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
         }
     }
 
@@ -94,21 +97,28 @@ namespace DriverScope
     {
         const int Capacity=512;
         readonly List<string> known;
+        DateTime lastObservedUtc;
         internal DateTime DueUtc { get; private set; }
         internal int Hours { get; private set; }
         internal WatchPlan(int hours, DateTime now, IEnumerable<string> history)
         {
-            known=history.Where(s=>s!=null && s.Length==64 && s.All(Uri.IsHexDigit))
+            known=history.Where(s=>s!=null && s.Length==64 && s.All(Uri.IsHexDigit)).Select(s=>s.ToUpperInvariant())
                 .Distinct().Take(Capacity).ToList();
             Hours=hours;
-            DueUtc=now;
+            lastObservedUtc=DueUtc=now;
         }
         internal bool Due(DateTime now, bool busy)
         {
+            // Preserve the remaining interval when the system clock is corrected
+            // backwards. Forward jumps still trigger a single catch-up after sleep.
+            if (now<lastObservedUtc)
+                DueUtc=now+(DueUtc>lastObservedUtc ? DueUtc-lastObservedUtc : TimeSpan.Zero);
+            lastObservedUtc=now;
             return Hours>0 && !busy && now>=DueUtc;
         }
         internal void Complete(DateTime now, bool success)
         {
+            lastObservedUtc=now;
             DueUtc=success ? now.AddHours(Hours) : now.AddMinutes(30);
         }
         internal string[] History { get { return known.ToArray(); } }
@@ -160,11 +170,14 @@ namespace DriverScope
                 if (previous.Contains(group.Key)) CatalogChanges+=revisions.Count(id=>!previous.Contains(id));
                 ids.AddRange(revisions);
             }
-            // Keep previous results during partial failures to prevent repeated notifications.
+            // Keep unavailable sources oldest first. Evict from the front so a catalog
+            // marker (also in older saved histories) never outlives its following revisions.
             if (fresh>0 || CatalogChanges>0) HasWindows=newWindows;
-            var merged=ids.Concat(known).Distinct().Take(Capacity).ToArray();
-            known.Clear();
-            known.AddRange(merged);
+            var current=new HashSet<string>(ids,StringComparer.Ordinal);
+            known.RemoveAll(current.Contains);
+            int overflow=known.Count+ids.Count-Capacity;
+            if (overflow>0) known.RemoveRange(0,overflow);
+            known.AddRange(ids);
             return fresh;
         }
     }

@@ -328,6 +328,67 @@ namespace DriverScope
             Log("PASS backup-file-source version=" + newer.Version + " published-INF=absent");
         }
 
+        // Lab-only observation. This builds an in-memory WUA offer from the two
+        // verified driver states. No Windows Update session or network is used.
+        static bool postCheckPassed;
+        static BatchEntry SimulatedOffer(Device before, Device current, string version)
+        {
+            string id=before.HardwareIds.First(s=>!String.IsNullOrEmpty(s) && VirtioNet.IsMatch(s) &&
+                current.HardwareIds.Any(h=>String.Equals(h,s,StringComparison.OrdinalIgnoreCase)));
+            var snapshot=new ComputerSnapshot {
+                Devices=new[]{before}.ToList(), Disconnected=new Device[0].ToList()
+            };
+            var offer=new DriverOffer {
+                Id=new Guid("bc375b1a-9dbb-41fd-953c-67233c4b1423"), Revision=1,
+                Deployment=1, Title="LAB synthetic NetKVM offer", ClassName=current.ClassName,
+                Model=current.Name, Manufacturer=current.Manufacturer, HardwareId=id,
+                Version=version, Date=current.Date, Description="", Eula=""
+            };
+            var item=new BatchEntry(new Review(snapshot,offer));
+            Require(item.Available && item.Devices.Count==1 && item.Devices[0]==before,
+                "Synthetic offer failed preflight "+item.Block);
+            return item;
+        }
+
+        static void CheckFinish(Device before,Device current)
+        {
+            try
+            {
+                Require(before!=null && current!=null && before.Id==deviceId && current.Id==deviceId &&
+                    before.Version=="100.101.104.28400" && current.Version=="100.103.104.30200",
+                    "Expected the actual adapter before and after the signed update.");
+                var signature=Inventory.VerifyBinding(current.Inf);
+                Log("POSTCHECK OBSERVE ActiveBinding="+current.ActiveBinding+" VerifyBinding="+
+                    (signature.HasValue ? signature.Value.ToString() : "null")+" inf="+current.Inf+
+                    " before="+before.Version+" current="+current.Version+" date="+current.Date);
+                Require(current.Date=="22.07.2026","Expected the signed update's calendar date.");
+                var item=SimulatedOffer(before,current,current.Version);
+                Log("POSTCHECK virtual offer only, actual inventory, no WUA call");
+                bool restart=QueueEngine.FinishWindows(item,false,Inventory.Read,Log,Inventory.VerifyBinding);
+                Require(!restart && current.ActiveBinding && signature==true,"Active binding was not confirmed.");
+                Log("POSTCHECK PASS FinishWindows expected="+current.Version+" active INF signature confirmed");
+
+                const string wrong="100.103.104.30201";
+                var mismatch=SimulatedOffer(before,current,wrong);
+                bool blocked=false;
+                try { QueueEngine.FinishWindows(mismatch,false,Inventory.Read,Log,Inventory.VerifyBinding); }
+                catch (InvalidOperationException ex)
+                {
+                    if (!ex.Message.Contains("не подтверждён") || !ex.Message.Contains(wrong)) throw;
+                    blocked=true;
+                    Log("POSTCHECK BLOCKED expected="+wrong+" actual="+current.Version+" reason="+ex.Message);
+                }
+                Require(blocked,"Mismatching expected version accepted.");
+                postCheckPassed=true;
+                Log("POSTCHECK RESULT PASS");
+            }
+            catch(Exception ex)
+            {
+                // Continue the rollback and restore cycle even if this extra check fails.
+                Log("POSTCHECK RESULT FAIL "+ex);
+            }
+        }
+
         static void Test()
         {
             var initial = Adapter();
@@ -375,6 +436,7 @@ namespace DriverScope
             if (step <= 2)
             {
                 current = VerifyInstalled("update", update, Update);
+                if (repeat) CheckFinish(old,current);
                 ExpectBlocked(current, "downgrade", Update, false);
                 try { Change(3,current, "--rollback"); }
                 catch (InvalidOperationException ex)
@@ -444,6 +506,7 @@ namespace DriverScope
                     typeof(Recovery).Assembly.GetName().Version + " native-rollback=NO_UI");
                 if (File.Exists(Recheck)) VerifyAfterReboot();
                 else Test();
+                if (File.Exists(Replay) && !postCheckPassed) return 3;
                 return 0;
             }
             catch (RestartNeeded) { return 3010; }

@@ -142,7 +142,7 @@ namespace DriverScope
                 if (!Allowed(brand, address))
                     throw new InvalidDataException("Загрузка прервана. Сайт перенаправил запрос за пределы разрешённых адресов.");
                 var request = (HttpWebRequest)WebRequest.Create(address);
-                request.UserAgent = "driv/4.2.2";
+                request.UserAgent = "driv/4.2.3";
                 request.AllowAutoRedirect = false;
                 request.Timeout = request.ReadWriteTimeout = 60000;
                 request.AutomaticDecompression = DecompressionMethods.None;

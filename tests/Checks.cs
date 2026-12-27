@@ -46,9 +46,13 @@ namespace DriverScope
                 verified.SequenceEqual(new[]{"oem1.inf","oem2.inf","oem2.inf"}), "version changed, recheck same INF");
 
             verified.Clear();
+            d.Signed=true;
             Inventory.ApplyBinding(d, "OEM2.INF", "2.0.0.1", "24.07.2026", "Second", verify);
-            Check(d.Date == "24.07.2026" && d.Signed == false && verified.Count == 0,
-                "case-insensitive INF match updates date without rechecking signature");
+            Check(d.Date == "24.07.2026" && d.Signed == false && d.ActiveBinding &&
+                verified.SequenceEqual(new[]{"OEM2.INF"}),"date-only change must not reuse old signature");
+            verified.Clear();
+            Inventory.ApplyBinding(d, "oem2.inf", "2.0.0.1", "24.07.2026", "Second", verify);
+            Check(d.ActiveBinding && verified.Count==0,"unchanged date with case-insensitive INF");
             Inventory.ApplyBinding(d, "oem2.inf", "2.0.0.1", "", "Second", verify);
             Check(d.Date == "24.07.2026" && d.Signed == false && verified.Count == 0, "keep date when active date is absent");
 
@@ -58,7 +62,7 @@ namespace DriverScope
                 d.Signed = true;
                 Inventory.ApplyBinding(d, missingInf ? "" : "oem3.inf", missingInf ? "3.0.0.1" : "", "25.07.2026", "Third", verify);
                 Check(d.Inf == "test.inf" && d.Version == "2.1.0.1" && d.Date == "01.03.2025" &&
-                    d.Provider == "Vendor" && d.Signed == true && verified.Count == 0,
+                    d.Provider == "Vendor" && d.Signed == true && !d.ActiveBinding && verified.Count == 0,
                     missingInf ? "ignore binding without INF" : "ignore binding without version");
             }
         }

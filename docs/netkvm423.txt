@@ -1,0 +1,27 @@
+Windows 11 x64 10.0.26100.1742, QEMU TCG, NetKVM 1AF4:1041
+DRIVERSCOPE_VM_TEST, COM1 excerpts, UTC, backup keys omitted
+
+DSLab.exe 4.2.3.0 SHA256=C5E60642F48361EB108633248C3C51E12C683D66CA546407EDD8690936055F48
+2026-12-27T22:33:16.6287133Z BEGIN DriverScopeLab QEMU x64 Microsoft Windows NT 10.0.26100.0 app=4.2.3.0 native-rollback=NO_UI
+2026-12-27T22:34:01.2857450Z PASS auto-backup version=100.101.104.28400 sha256=47c0de6123c46f5891925e2814c320b79fbccb910dedb9b6725a55ff2afa18bd
+2026-12-27T22:34:03.2849508Z PASS auto-backup version=100.103.104.30200 sha256=a2f336db061da3a72d1ed8a01d7814d104b39e8fee96853ed4e9cc258f47adb2
+2026-12-27T22:34:20.8251203Z PASS baseline active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T22:34:31.1571200Z BLOCKED same-version prompted=False reason=У выбранного драйвера более ранняя дата или версия не выше установленной. Для отката используйте резервные копии.
+2026-12-27T22:34:42.9222530Z PASS unchanged-after-same-version active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T22:36:10.5142970Z PASS auto-backup version=100.101.104.28400 sha256=47c0de6123c46f5891925e2814c320b79fbccb910dedb9b6725a55ff2afa18bd
+2026-12-27T22:36:29.9275682Z PASS update active=100.103.104.30200 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=C28962579556B6DF8579AD1FF8C5EEC5ED675E4073C62B2642AF77FB740C830B
+2026-12-27T22:36:30.2460685Z POSTCHECK OBSERVE ActiveBinding=True VerifyBinding=True inf=oem1.inf before=100.101.104.28400 current=100.103.104.30200 date=22.07.2026
+2026-12-27T22:36:31.2917874Z POSTCHECK virtual offer only, actual inventory, no WUA call
+2026-12-27T22:36:45.4734394Z POSTCHECK PASS FinishWindows expected=100.103.104.30200 active INF signature confirmed
+2026-12-27T22:36:58.4188742Z POSTCHECK BLOCKED expected=100.103.104.30201 actual=100.103.104.30200 reason=Windows Update завершил операцию, но активный драйвер для «Red Hat VirtIO Ethernet Adapter» не подтверждён. Ожидалась версия 100.103.104.30201. Проверьте устройство и повторите поиск после перезагрузки.
+2026-12-27T22:36:58.6173905Z POSTCHECK RESULT PASS
+2026-12-27T22:37:14.1919366Z BLOCKED downgrade prompted=False reason=У выбранного драйвера более ранняя дата или версия не выше установленной. Для отката используйте резервные копии.
+2026-12-27T22:37:29.7665884Z PASS unchanged-after-downgrade active=100.103.104.30200 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=C28962579556B6DF8579AD1FF8C5EEC5ED675E4073C62B2642AF77FB740C830B
+2026-12-27T22:38:43.5204938Z PASS auto-backup version=100.103.104.30200 sha256=a2f336db061da3a72d1ed8a01d7814d104b39e8fee96853ed4e9cc258f47adb2
+2026-12-27T22:39:04.2361563Z PASS native-rollback active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T22:41:38.4443642Z PASS restore-update active=100.103.104.30200 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=C28962579556B6DF8579AD1FF8C5EEC5ED675E4073C62B2642AF77FB740C830B
+2026-12-27T22:43:17.9271042Z PASS restore-baseline active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T22:43:52.6047069Z BLOCKED modified-INF prompted=True reason=После проверки файл INF изменился. Установка остановлена.
+2026-12-27T22:44:03.0793317Z PASS unchanged-after-modified-INF active=100.101.104.28400 published-INF=match PnP=0 signed=true netkvm=running SYS-SHA256=06C07C9F3933259DE34059A64D25CB4B337AD65BBD07B628546F3477A455C33F
+2026-12-27T22:44:03.3130572Z RESULT PASS baseline=100.101.104.28400 update=100.103.104.30200 native=PASS backup-restore=PASS final=100.101.104.28400
+EXIT=0

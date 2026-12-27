@@ -237,7 +237,7 @@ namespace DriverScope
             DatesAndVersions();
             Task.Run((Action)Race).GetAwaiter().GetResult();
             if (errors.Count>0) throw new Exception("Stress failures (first 16): "+String.Join(", ",errors));
-            return assertions;
+            return assertions+WatchStress.Run();
         }
     }
 }

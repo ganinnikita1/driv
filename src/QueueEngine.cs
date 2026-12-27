@@ -159,13 +159,44 @@ namespace DriverScope
             return false;
         }
 
+        // A successful WUA operation does not by itself identify the active driver.
+        // Automatic batches have an exact hardware ID, version and calendar date.
+        internal static bool FinishWindows(BatchEntry item,bool reboot,Func<ComputerSnapshot> read,Action<string> progress,
+            Func<string,bool?> verify)
+        {
+            if (reboot) return true;
+            progress("Сверяем активные драйверы с предложением Windows Update…");
+            var snapshot=read();
+            var offer=item.Windows.Offer;
+            Version expected;
+            if (!item.Available || item.Devices.Count==0 || !BatchEntry.DriverVersion(offer.Version,out expected))
+                throw new InvalidOperationException("Не удалось определить ожидаемую версию драйвера.");
+            var signed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var before in item.Devices)
+            {
+                var matches=snapshot.Devices.Where(d=>String.Equals(d.Id,before.Id,StringComparison.OrdinalIgnoreCase)).ToList();
+                var now=matches.Count==1 ? matches[0] : null;
+                Version actual;
+                if (now==null || !now.ActiveBinding || now.ErrorCode!=0 || now.Signed!=true || DeviceDriver.SystemInf(now.Inf)==null ||
+                    !String.Equals(now.ClassName,before.ClassName,StringComparison.OrdinalIgnoreCase) ||
+                    now.HardwareIds==null || !now.HardwareIds.Any(id=>id!=null &&
+                        String.Equals(id.Trim(),offer.HardwareId.Trim(),StringComparison.OrdinalIgnoreCase)) ||
+                    !BatchEntry.DriverVersion(now.Version,out actual) || actual!=expected || now.Date!=offer.Date ||
+                    (signed.Add(now.Inf) && verify(now.Inf)!=true))
+                    throw new InvalidOperationException("Windows Update завершил операцию, но активный драйвер для «" +
+                        before.Name + "» не подтверждён. Ожидалась версия " + offer.Version +
+                        ". Проверьте устройство и повторите поиск после перезагрузки.");
+            }
+            return false;
+        }
+
         public bool Install(BatchEntry item)
         {
             cancel.ThrowIfCancellationRequested();
             if (item.Windows!=null)
             {
                 var old=item.Windows.Offer;
-                return WindowsUpdates.Install(old.Id,old.Revision,status,fresh=>
+                bool pending=WindowsUpdates.Install(old.Id,old.Revision,status,fresh=>
                 {
                     cancel.ThrowIfCancellationRequested();
                     var actual = new BatchEntry(new Review(Inventory.Read(),fresh));
@@ -179,6 +210,7 @@ namespace DriverScope
                     Validate(item,new BatchEntry(new Review(Inventory.Read(),old)));
                     cancel.ThrowIfCancellationRequested();
                 },cancel);
+                return FinishWindows(item,pending,Inventory.Read,status,Inventory.VerifyBinding);
             }
 
             var vendor=item.Vendor;
@@ -226,7 +258,7 @@ namespace DriverScope
                 if (reboot) return true;
                 status("Сверяем установленный драйвер с данными Windows…");
                 var now=Inventory.Read().Devices.FirstOrDefault(d=>String.Equals(d.Id,vendor.DeviceId,StringComparison.OrdinalIgnoreCase));
-                if (!Confirmed(item,now))
+                if (!Confirmed(item,now) || !now.ActiveBinding || Inventory.VerifyBinding(now.Inf)!=true)
                     throw new InvalidOperationException("Установка не подтверждена. До запуска — " + item.Devices[0].Version +
                         ". После — " + (now==null ? "устройство отсутствует" : Review.Show(now.Version) + (now.ErrorCode==0 ? "" : " (код " + now.ErrorCode + ")")) +
                         ". Проверьте устройство и повторите поиск после перезагрузки.");

@@ -1,0 +1,68 @@
+driv 4.2.3.0
+1. build.ps1 -Stress
+Passed 510 regular checks.
+Clock transitions: 12000. History boundaries: 0 to 768 offers, 550 variants.
+AMD: 160 shuffled catalog pairs with truncated notes, mismatched versions and timeouts.
+NVIDIA: 512 interrupted responses across 4 stages, 15 missing fields.
+Simultaneous requests: 24 groups of 8, each followed by a retry.
+Watch: 4096 clock corrections, 128 source cycles, 8 late replies, 21466 checks.
+Passed 38370 catalog and scheduling stress checks.
+Passed 70107 admin stress checks.
+Passed 18505 driver stress checks.
+Passed 5326 backup stress checks.
+Passed 759 Windows Update fault checks.
+Passed 1564 download fault checks.
+Passed 135141 checks. No system or network operations.
+2. build.ps1 -StorageTest
+Passed 399 filesystem checks. Synthetic data only.
+3. visual-tests/run.ps1 -Stress
+Passed 696 dashboard stress checks
+Passed 2548 setup stress checks
+Passed 280 UI checks
+4. visual-tests/run-queue.ps1
+Passed 54 WPF checks. Synthetic data only. Native dialog hosting and elevation disabled.
+5. visual-tests/run-queue.ps1 -Stress
+Minimum scroll viewport, mode 0: 76,7 DIP
+Minimum scroll viewport, mode 1: 44,0 DIP
+Minimum scroll viewport, mode 2: 38,7 DIP
+Cycle 2, elapsed 2,2s, app windows 0, weak dashboard/preview 0/0, heap 3,48 MiB, private 148,2 MiB, handles 937, GDI 12, USER 18
+Cycle 16, elapsed 11,5s, app windows 0, weak dashboard/preview 0/0, heap 3,59 MiB, private 194,8 MiB, handles 951, GDI 12, USER 20
+Cycle 32, elapsed 22,0s, app windows 0, weak dashboard/preview 0/0, heap 3,47 MiB, private 226,7 MiB, handles 953, GDI 12, USER 21
+Cycle 48, elapsed 32,6s, app windows 0, weak dashboard/preview 0/0, heap 3,47 MiB, private 233,3 MiB, handles 953, GDI 12, USER 21
+Cycle 64, elapsed 43,1s, app windows 0, weak dashboard/preview 0/0, heap 3,49 MiB, private 209,8 MiB, handles 954, GDI 12, USER 21
+Cycle 80, elapsed 53,5s, app windows 0, weak dashboard/preview 0/0, heap 3,49 MiB, private 202,1 MiB, handles 954, GDI 12, USER 21
+Cycle 96, elapsed 64,7s, app windows 0, weak dashboard/preview 0/0, heap 3,51 MiB, private 209,9 MiB, handles 951, GDI 12, USER 21
+Passed 26905 checks, 1634 previews, 96 dashboards, 480 inventory and 288 Windows Update fakes.
+
+Additional runs outside the total
+native 1 Passed 135141 checks. No system or network operations.
+native 2 Passed 135141 checks. No system or network operations.
+native 3 Passed 135141 checks. No system or network operations.
+x86 1 Passed 135141 checks. No system or network operations.
+x86 2 Passed 135141 checks. No system or network operations.
+x86 3 Passed 135141 checks. No system or network operations.
+tests/run-lock.ps1 -Rounds 10
+PASS round 1: x86/x64 release, abandoned handover and 8-process race.
+PASS round 2: x86/x64 release, abandoned handover and 8-process race.
+PASS round 3: x86/x64 release, abandoned handover and 8-process race.
+PASS round 4: x86/x64 release, abandoned handover and 8-process race.
+PASS round 5: x86/x64 release, abandoned handover and 8-process race.
+PASS round 6: x86/x64 release, abandoned handover and 8-process race.
+PASS round 7: x86/x64 release, abandoned handover and 8-process race.
+PASS round 8: x86/x64 release, abandoned handover and 8-process race.
+PASS round 9: x86/x64 release, abandoned handover and 8-process race.
+PASS round 10: x86/x64 release, abandoned handover and 8-process race.
+PASS: children=280, fake launches=130, blocked=150, verified abandoned recoveries=20.
+Local read-only Windows API probes
+PASS x86 six repeated WinGet detection checks and 30 app registration queries; state stable. No installer invoked.
+PASS x64 six repeated WinGet detection checks and 30 app registration queries; state stable. No installer invoked.
+PASS live read-only inventory. Active driver records and signed packages found. Independent verification of selected OEM INF files: 3/3
+PackageStreams.ps1, local files
+PASS AMD knownLength=True bytes=1030816088 progress=7 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS AMD knownLength=False bytes=1030816088 progress=6 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS NVIDIA knownLength=True bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS NVIDIA knownLength=False bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS CopyBody bytes=4132842560 release=4.2.3.0 sha256=BECD990FA75201332991AE320B8A321E24C7EEA181E46AC30EF41E5B684EAB65, no installer executed
+Release SHA-256
+2fcd0997c92b61e40b8126d96e1e3bf005c6b565fad98b5ed611781a9b244175  driv-4.2.3-Setup.exe
+becd990fa75201332991ae320b8a321e24c7eea181e46ac30ef41e5b684eab65  driv.exe

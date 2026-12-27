@@ -118,6 +118,122 @@ namespace DriverScope
             }
         }
 
+        static void ReplayIdentity()
+        {
+            var problems=new List<string>();
+            var pc=Computer(1);
+            Device d=pc.Devices[0];
+            var offer=Offer(d,1);
+            offer.Deployment=4;
+            offer.BrowseOnly=true;
+            offer.Optional=true;
+            Func<string> token=()=>new BatchEntry(new Review(pc,offer)).Id;
+            string initial=token();
+            Action<string> changed=name=>{
+                if(initial==token()) problems.Add(name);
+                else ++passed;
+            };
+            offer.Deployment=1;
+            changed("deployment mode changed while BrowseOnly");
+            offer.Deployment=4;
+            offer.BrowseOnly=false;
+            changed("BrowseOnly changed while optional");
+            offer.BrowseOnly=true;
+            d.Signed=false;
+            changed("signature lost");
+            d.Signed=null;
+            changed("signature unavailable");
+            d.Signed=true;
+            var exact=d.HardwareIds;
+            d.HardwareIds=new[]{"OTHER"};
+            d.CompatibleIds=new[]{offer.HardwareId};
+            changed("exact hardware match became compatibility only");
+            d.HardwareIds=exact;
+            Check(initial==token(),"same offer restored");
+            foreach(string name in new[]{"Net","DISPLAY","Bluetooth","Extension","Сетевой адаптер",null})
+            {
+                offer.ClassName=name;
+                bool conflict=name=="Net" || name=="Bluetooth" || name=="Extension";
+                Check(new BatchEntry(new Review(pc,offer)).Available!=conflict,"class comparison "+name);
+            }
+            if(problems.Count!=0) throw new Exception("Stale approval: "+String.Join(", ",problems));
+        }
+
+        static void WindowsCompletion()
+        {
+            // One WUA package can match multiple connected devices. Each must
+            // report its own active binding before we start the next package.
+            foreach (int count in new[]{1,2,4,16,64})
+            foreach (bool sameVersion in new[]{false,true})
+            {
+                var pc=Computer(count);
+                var offer=Offer(pc.Devices[0],1);
+                if (sameVersion) offer.Version=pc.Devices[0].Version;
+                foreach(var d in pc.Devices) d.HardwareIds=new[]{offer.HardwareId};
+                var entry=new BatchEntry(new Review(pc,offer));
+                Check(entry.Available && entry.Devices.Count==count,"valid multi-device fixture");
+                Check(QueueEngine.FinishWindows(entry,true,()=>{throw new Exception("inventory before restart");},
+                    s=>{throw new Exception("premature success");},inf=>{throw new Exception("premature INF check");}),
+                    "defer until restart");
+                Func<ComputerSnapshot> installed=()=>{
+                    var updated=Computer(count);
+                    foreach(var d in updated.Devices)
+                    {
+                        d.HardwareIds=new[]{null,"  "+offer.HardwareId.ToLowerInvariant()+" "};
+                        d.Version=offer.Version; d.Date=offer.Date;
+                        d.Inf="oem42.inf"; d.Id=d.Id.ToLowerInvariant(); d.ActiveBinding=true;
+                    }
+                    return updated;
+                };
+                var valid=installed();
+                valid.Devices.Reverse();
+                int reads=0,signatures=0;
+                Check(!QueueEngine.FinishWindows(entry,false,()=>{++reads;return valid;},s=>{},
+                    inf=>{++signatures;return inf=="oem42.inf";}) && reads==1 && signatures==1,
+                    "all expected drivers active");
+                foreach (int index in Enumerable.Range(0,count))
+                foreach (string change in new[]{"unplug","duplicate","other","wrong date","wrong version","bad version",
+                                               "no inf","unknown signature","unsigned","broken","hardware","class",
+                                               "missing file","stale WMI","failed signature"})
+                {
+                    var updated=installed();
+                    var d=updated.Devices[index];
+                    switch(change)
+                    {
+                        case "unplug": updated.Devices.RemoveAt(index); break;
+                        case "duplicate": updated.Devices.Add(d); break;
+                        case "other": d.Id+="XYZ"; break;
+                        case "wrong date": d.Date="28.02.2024"; break;
+                        case "wrong version": d.Version="31.0.15.6094"; break;
+                        case "bad version": d.Version="32."; break;
+                        case "no inf": d.Inf=""; break;
+                        case "missing file": d.Inf="oem99999999.inf"; break;
+                        case "failed signature": d.Inf="oem99.inf"; break;
+                        case "stale WMI": d.ActiveBinding=false; break;
+                        case "unknown signature": d.Signed=null; break;
+                        case "unsigned": d.Signed=false; break;
+                        case "broken": d.ErrorCode=43; break;
+                        case "hardware": d.HardwareIds=new[]{"OTHER"}; break;
+                        case "class": d.ClassName="Net"; break;
+                    }
+                    int started=0,completed=0;
+                    bool stopped=false;
+                    try
+                    {
+                        QueueView.RunSelected(new[]{entry,entry},CancellationToken.None,
+                            e=>Task.FromResult(QueueEngine.FinishWindows(e,false,()=>updated,s=>{},
+                                inf=>inf=="oem99999999.inf" ? (bool?)null : inf=="oem42.inf")),
+                            e=>++started,e=>++completed).GetAwaiter().GetResult();
+                    }
+                    catch(InvalidOperationException failure)
+                    {
+                        stopped=failure.Message.Contains(pc.Devices[index].Name) && failure.Message.Contains(offer.Version);
+                    }
+                    Check(stopped && started==1 && completed==0,change+" after WUA success on target "+index);
+                }
+            }
+        }
+
         static void RevisionsAndSize()
         {
             var random=new Random(Seed);
@@ -326,6 +442,8 @@ namespace DriverScope
             passed=0;
             Versions();
             WindowsMatrix();
+            ReplayIdentity();
+            WindowsCompletion();
             RevisionsAndSize();
             QueueOrder(LargePlan());
             ExitCodes();
