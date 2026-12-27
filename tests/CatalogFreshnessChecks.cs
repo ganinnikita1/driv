@@ -105,6 +105,78 @@ namespace DriverScope
                 "NVIDIA refreshed URL after both sources agree");
         }
 
+        static void AmdBoundaries()
+        {
+            var d=Device("AMD","AMD Radeon RX 7600","1002&DEV_1234");
+            var pc=Computer("Demo",d);
+            const string page="<h1>AMD Radeon RX 7600 Drivers and Downloads</h1>Windows 11 - 64-Bit Edition";
+            const string notes="<h1>AMD Software: Adrenalin Edition 26.10.1</h1><td>AMD Radeon RX 7600</td>"+
+                "<li>AMD Software: Adrenalin Edition 26.10.1 Driver Version for Windows 11 Windows Driver Store Version 32.0.101.2</li>";
+            string card=AmdCard("26.10.1","2026-10-10");
+            int cut=card.IndexOf("<a href=",StringComparison.Ordinal);
+            string details=card.Substring(0,cut), links=card.Substring(cut);
+            Func<string,string,VendorResult> lookup=(body,release)=>ChipCatalog.Lookup(pc,d,11,
+                url=>url.Contains("drivers.html/")?page+body:release);
+            Check(lookup("<article>"+card+"</article>",notes).Direct,"AMD article with correct EXE");
+            foreach (string divide in new[]{"</article>","<article class='next'>","<h4 class='other'>Another package</h4>"})
+            {
+                Check(!lookup(details+divide+links,notes).Direct,"AMD adjacent link "+divide);
+                Check(!lookup(card.Replace("Release Date",divide+"Release Date"),notes).Direct,"AMD adjacent date "+divide);
+            }
+            Check(!lookup("Windows 10 - 64-Bit Edition"+card.Replace("-win11-","-win10-win11-"),notes).Direct,
+                "AMD shared installer on a different Windows panel");
+            Check(!lookup(card+links.Replace("-a.exe","-b.exe"),notes).Direct,"AMD conflicting installers");
+            Check(!lookup(card+links.Replace("26-10-1.html","26-10-1-polaris-vega.html"),notes).Direct,"AMD conflicting notes");
+            Check(lookup(card+links,notes).Direct,"AMD repeated identical link");
+            foreach (string model in new[]{"7600M","7600S"})
+                Check(!lookup(card,notes.Replace("7600",model)).Direct,"AMD desktop with mobile-only notes "+model);
+            Check(!lookup(card,notes.Replace("Windows 11","Windows 10")).Direct,"AMD notes for another OS");
+            Check(!lookup(card.Replace("2026-10-10","2026-02-30"),notes).Direct,"AMD invalid date");
+            var integrated=Device("AMD","AMD Radeon 780M Graphics","1002&DEV_15BF");
+            var laptop=Computer("Demo",integrated);
+            laptop.Cpu="AMD Ryzen 7 8845HS";
+            string cpu="<h1>AMD Ryzen 7 8845HS Drivers and Downloads</h1><dt>Graphics Model</dt><dd>AMD Radeon 780M</dd>"+
+                "<dt>Other</dt><dd>780M</dd>Windows 11 - 64-Bit Edition"+card;
+            Func<string,bool> identified=html=>ChipCatalog.Lookup(laptop,integrated,11,url=>url.Contains("drivers.html/")?html:
+                notes.Replace("AMD Radeon RX 7600","AMD Ryzen Processors with Radeon Graphics")).Direct;
+            Check(identified(cpu) && !identified(cpu.Replace("Radeon 780M","Radeon 760M")),
+                "AMD graphics model cannot come from an adjacent specification");
+        }
+
+        static void NvidiaBoundaries()
+        {
+            var d=Device("NVIDIA","NVIDIA GeForce RTX 4060 Laptop GPU","10DE&DEV_28E0");
+            var pc=Computer("Demo",d);
+            Func<string,string,string,string> xml=(parent,name,id)=>"<LookupValueSearch><LookupValues><LookupValue ParentID='"+
+                parent+"'><Name>"+name+"</Name><Value>"+id+"</Value></LookupValue></LookupValues></LookupValueSearch>";
+            const string family="GeForce RTX 40 Series (Notebooks)";
+            var info=new {Success="1",ID="124",Version="620.02",DetailsURL="https://www.nvidia.com/en-us/drivers/details/124/",
+                IsWHQL="1",IsBeta="0",HasNetInst="0",IsActive="1",IsEmailRequired="0",Is64Bit="1",IsDC="1",
+                IsFeaturePreview="0",IsArchive="0",IsCRD="0",DownloadTypeID="1",ReleaseDateTime="Sun Jan 04, 2026",
+                Name="GeForce Game Ready Driver",OSName="Windows%2011",OSList=new[]{new {OSName="Windows 11"}},
+                series=new[]{new {seriesname=family,products=new[]{new {productName=d.Name}}}},
+                DownloadURL="https://us.download.nvidia.com/Windows/620.02/620.02-notebook-win10-win11-64bit-international-dch-whql.exe"};
+            string[] replies={xml("1",family,"129"),xml("129",d.Name,"1007"),NvRow("124","620.02","January 4, 2026"),
+                new JavaScriptSerializer().Serialize(new {Success="1",IDS=new[]{new {downloadInfo=info}}})};
+            Func<int,string,bool> lookup=(stage,changed)=>{
+                int n=0;
+                var result=ChipCatalog.Lookup(pc,d,11,url=>{int i=n++;return i==stage?changed:replies[i];});
+                return result.Direct && new BatchEntry(pc,result).Available;
+            };
+            Check(lookup(-1,null),"NVIDIA four matching responses");
+            Check(!lookup(0,xml("2",family,"129")) && !lookup(1,xml("127",d.Name,"1007")),
+                "NVIDIA late XML for another product or family");
+            foreach (string next in new[]{"</tr><tr>","<td>Wrong cell</td>","<a href='other'>Other</a>"})
+                Check(!lookup(2,replies[2].Replace("</sup>","</sup>"+next)),"NVIDIA split HTML row "+next);
+            foreach (var pair in new Dictionary<string,string> {
+                {family,"GeForce RTX 50 Series (Notebooks)"},{"Windows%2011","Windows%2011%20ARM64"},
+                {"Windows 11","Windows 10 64-bit"},{"Sun Jan 04, 2026","Sat Jan 03, 2026"},
+                {"\"IsArchive\":\"0\"","\"IsArchive\":\"1\""},{"\"IsFeaturePreview\":\"0\"","\"IsFeaturePreview\":\"1\""},
+                {"\"IsCRD\":\"0\"","\"IsCRD\":\"1\""},{"\"DownloadTypeID\":\"1\"","\"DownloadTypeID\":\"2\""},
+                {"\"downloadInfo\":{\"Success\":\"1\"","\"downloadInfo\":{\"Success\":\"0\""}})
+                Check(!lookup(3,replies[3].Replace(pair.Key,pair.Value)),"NVIDIA conflicting JSON "+pair.Key);
+        }
+
         static void Components()
         {
             var wifi=Device("Intel","Intel Wi-Fi 6","8086&DEV_0001","Net");
@@ -136,6 +208,10 @@ namespace DriverScope
             var model=LaptopCatalog.Match(pc,"Lenovo","x64",Encoding.UTF8.GetBytes(xml));
             Check(model.Version=="new.exe" && model.Direct && model.Date=="02.01.2026","Lenovo exact OS before wildcard, chronological dates");
             Check(LaptopCatalog.Match(pc,"Lenovo","ARM64",Encoding.UTF8.GetBytes(xml))==null,"Lenovo unsupported architecture");
+            string nested="<Catalog><Model name='Demo'><Type>1234</Type><Model name='Wrong'><Type>9999</Type>"+
+                pack("24H2","01/02/2026","other")+"</Model></Model></Catalog>";
+            Check(LaptopCatalog.Match(pc,"Lenovo","x64",Encoding.UTF8.GetBytes(nested))==null,
+                "Lenovo nested file belongs to a different model");
             pc=Computer("HP Demo");
             Func<string,string,string> hp=(code,date)=>"<a href=\"https://ftp.hp.com/pub/softpaq/sp100-200/"+code+".html\">Info</a>"+
                 "<a href=\"https://ftp.hp.com/pub/softpaq/sp100-200/"+code+".exe\" title=\"Version: 1.0 Release Date: "+date+"\">"+code+".exe</a>";
@@ -144,6 +220,8 @@ namespace DriverScope
                 "</td><td>"+hp("sp103","01/03/2027")+"</td></tr></table></div>";
             var latest=LaptopCatalog.Match(pc,"HP","x64",Encoding.UTF8.GetBytes(xml));
             Check(latest.DownloadUrl.EndsWith("sp102.exe") && latest.Date=="03.01.2026","HP latest SoftPaq in matching column");
+            Check(LaptopCatalog.Match(pc,"HP","x64",Encoding.UTF8.GetBytes(xml.Replace("25H2","24H2")))==null,
+                "HP conflicting columns for the same OS");
             xml=xml.Replace("sp102.exe\" title","sp999.exe\" title");
             Check(LaptopCatalog.Match(pc,"HP","x64",Encoding.UTF8.GetBytes(xml)).DownloadUrl.EndsWith("sp101.exe"),
                 "HP mismatched EXE cannot supply date or URL");
@@ -154,6 +232,16 @@ namespace DriverScope
                 dell("CCCCC","2027-01-01T10:42:00","ARM64")+"</Catalog>");
             var chosen=LaptopCatalog.Dell(doc,"Dell Demo","11","x64");
             Check(chosen.Url.EndsWith("BBBBB") && !chosen.Direct,"Dell valid same-architecture package only");
+            string digest="<Hash algorithm='SHA256'>"+new string('b',64)+"</Hash>";
+            string direct="<Catalog><DriverPackage type='win' releaseID='ABCDE' dateTime='2026-11-01' format='exe' "+
+                "path='FOLDER123/1/test_ABCDE.exe'><Cryptography>"+digest+"</Cryptography>"+
+                "<OperatingSystem osCode='Windows11' osArch='x64'/><Model name='Demo'/></DriverPackage></Catalog>";
+            Func<string,VendorResult> find=body=>{doc.LoadXml(body);return LaptopCatalog.Dell(doc,"Dell Demo","11","x64");};
+            Check(find(direct).Direct,"Dell matching release token and checksum");
+            Check(!find(direct.Replace("test_ABCDE","test_ABCDEF")).Direct,"Dell other release with common prefix");
+            Check(!find(direct.Replace(digest,digest+digest.Replace('b','a'))).Direct,"Dell conflicting package hashes");
+            Check(find(direct.Replace("<Model name='Demo'/>","<DriverPackage><Model name='Demo'/></DriverPackage>"))==null,
+                "Dell separate packages cannot share model and OS");
         }
 
         static void Honor()
@@ -171,6 +259,10 @@ namespace DriverScope
             results.Clear();
             HonorCatalog.Search(pc,results,path=>path.StartsWith("ccpc/")?models:items.Replace("2.0","2.1"));
             Check(results[0].Version=="2.1","HONOR refreshed response");
+            results.Clear();
+            HonorCatalog.Search(pc,results,path=>path.StartsWith("ccpc/")?models:items.Replace("WLAN_1","Driver_BIOS_1")
+                .Replace("WLAN_2","PC_Manager_2"));
+            Check(!results.Any(i=>i.Package),"HONOR excludes underscore-delimited BIOS and PC Manager");
         }
 
         internal static int Run()
@@ -182,6 +274,8 @@ namespace DriverScope
                 request.Headers[HttpRequestHeader.Pragma]=="no-cache","disable local and intermediary HTTP cache reuse");
             Amd();
             Nvidia();
+            AmdBoundaries();
+            NvidiaBoundaries();
             Components();
             Laptops();
             Honor();

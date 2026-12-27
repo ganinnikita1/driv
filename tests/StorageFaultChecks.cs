@@ -1,8 +1,10 @@
 #if DRIV_STORAGE_TEST
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
@@ -13,21 +15,48 @@ namespace DriverScope
     // to the unique test directory. Never call Save(), SetupAPI or a driver installer.
     internal static class StorageFaultChecks
     {
-        static readonly string root=Path.Combine(Path.GetTempPath(),"ds-"+Guid.NewGuid().ToString("N"));
+        static string root=Path.Combine(Path.GetTempPath(),"ds-"+Guid.NewGuid().ToString("N"));
         internal static string Sandbox {get {return root;}}
+        static readonly string[] phases={"staging","copied","package","temporary","committed"};
 
-        public static int Main()
+        public static int Main(string[] args)
         {
             try
             {
+                if (args.Length!=0)
+                {
+                    if (args.Length!=2 || !phases.Contains(args[0])) return 2;
+                    root=Path.Combine(Path.GetTempPath(),"ds-"+Guid.ParseExact(args[1],"N").ToString("N"));
+                }
                 if (Directory.Exists(root) || File.Exists(root) || root.StartsWith(@"\\") ||
                     !Path.IsPathRooted(root) || Path.GetFullPath(root)!=root || BackupStore.Root!=root)
                     throw new InvalidOperationException("The generated storage directory is not available.");
+                if (args.Length!=0) {BackupStore.InterruptWrite(args[0]);return 3;}
                 Console.WriteLine("Isolated storage fixtures: "+root);
                 BackupStore.TestStorage();
                 return 0;
             }
             catch(Exception e) {Console.Error.WriteLine(e);return 1;}
+        }
+
+        internal static void TestInterruptions()
+        {
+            string original=root;
+            try
+            {
+                foreach(string phase in phases)
+                {
+                    string key=Guid.NewGuid().ToString("N");
+                    var start=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,phase+" "+key)
+                        {CreateNoWindow=true,UseShellExecute=false};
+                    using(var child=Process.Start(start))
+                        if(!child.WaitForExit(30000) || child.ExitCode!=73)
+                            throw new Exception("Writer did not stop at "+phase);
+                    root=Path.Combine(Path.GetTempPath(),"ds-"+key);
+                    BackupStore.CheckRetry(phase);
+                }
+            }
+            finally {root=original;}
         }
     }
 
@@ -35,6 +64,7 @@ namespace DriverScope
     {
         static int assertions;
         static readonly List<string> failures=new List<string>();
+        static void Write(BackupRecord record) {Write(record,EncodeManifest(record));}
         static void Expect(bool value,string label)
         {
             Interlocked.Increment(ref assertions);
@@ -74,6 +104,78 @@ namespace DriverScope
             return location;
         }
 
+        static string stopAt;
+        static partial void Checkpoint(string phase)
+        {
+            // End only the synthetic writer, without running cleanup in finally blocks.
+            if (stopAt==phase) Environment.Exit(73);
+        }
+
+        internal static void InterruptWrite(string phase)
+        {
+            var old=Tree(Path.Combine(Root,"old"),6);
+            Publish(old,Record(1,Fingerprint(old)));
+            var source=Tree(Path.Combine(Root,"src"),0);
+            stopAt=phase;
+            Publish(source,Record(2,Fingerprint(source)));
+        }
+
+        internal static void CheckRetry(string phase)
+        {
+            string source=Path.Combine(Root,"src");
+            string hash=Fingerprint(source);
+            var original=Record(2,hash);
+            bool committed=phase=="committed";
+            bool copying=phase=="staging" || phase=="copied";
+            var visible=ReadAll();
+            Expect(visible.Count==(committed?2:1) && visible.Any(r=>r.Key==original.Key)==committed,"visibility "+phase);
+            Expect(File.Exists(Verify(Read(Record(1,hash).Key))),"previous copy "+phase);
+            Expect(Directory.Exists(original.Folder)!=copying,"package visibility "+phase);
+            Expect(Directory.EnumerateDirectories(Packages,".stage-*").Any()==copying,"stage "+phase);
+            Expect(File.Exists(ManifestPath(original.Key)+".tmp")==(phase=="temporary"),"temporary "+phase);
+            var retry=Record(2,hash);
+            retry.Key=Guid.NewGuid().ToString("D");
+            var saved=Publish(source,retry);
+            Expect(saved.Key==(committed?original.Key:retry.Key) && File.Exists(Verify(saved)),"retry "+phase);
+            retry.Key=Guid.NewGuid().ToString("D");
+            Expect(Publish(source,retry).Key==saved.Key && ReadAll().Count==2,"idempotence "+phase);
+        }
+
+        static void TestInvalidMetadata(BackupRecord valid)
+        {
+            var fresh=Tree(Path.Combine(Root,"fresh"),7);
+            var huge=Record(400,Fingerprint(fresh));
+            huge.Name=new string('&',15000);
+            Expect(Refuses(()=>Publish(fresh,huge)) && !File.Exists(ManifestPath(huge.Key))
+                && !Directory.Exists(huge.Folder),"oversized XML published");
+            foreach(var attr in new []{"version","provider","name","date","nested","namespace"})
+            {
+                var doc=new XmlDocument {XmlResolver=null};
+                doc.Load(ManifestPath(valid.Key));
+                if (attr=="nested") doc.DocumentElement.AppendChild(doc.CreateElement("DriverScopeBackup"));
+                else if (attr=="namespace") doc.LoadXml(doc.OuterXml.Replace("<DriverScopeBackup ","<DriverScopeBackup xmlns='urn:unknown' "));
+                else doc.DocumentElement.RemoveAttribute(attr);
+                using(var data=new MemoryStream())
+                {
+                    doc.Save(data);data.Position=0;
+                    Expect(Refuses(()=>ReadManifest(data,valid.Key)),"malformed metadata "+attr);
+                }
+            }
+            var blank=Record(402,valid.Digest);
+            blank.Name=blank.Provider=blank.Version=blank.Date="";
+            Write(blank);
+            Expect(Same(blank,Read(blank.Key)),"optional values may be empty");
+            var source=Tree(Path.Combine(Root,"empty-inf"),3);
+            File.WriteAllBytes(Path.Combine(source,"demo.inf"),new byte[0]);
+            var invalid=Record(401,Fingerprint(source));
+            Expect(Refuses(()=>Publish(source,invalid)) && !File.Exists(ManifestPath(invalid.Key))
+                && !Directory.Exists(invalid.Folder),"published empty INF");
+            Tree(invalid.Folder,3);
+            File.WriteAllBytes(Path.Combine(invalid.Folder,"demo.inf"),new byte[0]);
+            Write(invalid);
+            Expect(Refuses(()=>Verify(Read(invalid.Key))),"accepted backup with empty INF");
+        }
+
         internal static void TestStorage()
         {
             Expect(!Directory.Exists(Root) && ReadAll().Count==0,"missing store");
@@ -99,8 +201,8 @@ namespace DriverScope
             // An INF must be an actual file, even when the remaining files have a valid digest.
             var directory=Path.Combine(Root,"altered2");
             var wrongType=Record(2,Fingerprint(directory));
-            CopyPackage(directory,wrongType);
-            Directory.CreateDirectory(Path.Combine(wrongType.Folder,wrongType.OriginalInf));
+            Expect(Refuses(()=>Publish(directory,wrongType)) && !Directory.Exists(wrongType.Folder),"published directory as INF");
+            Tree(wrongType.Folder,2);
             Write(wrongType);
             Expect(Refuses(()=>Verify(Read(wrongType.Key))),"directory named like an INF accepted");
             var gone=Record(3,new string('d',64));Write(gone);
@@ -163,6 +265,8 @@ namespace DriverScope
                 Expect(File.Exists(Verify(saved)),"concurrent verification "+i);
             });
             Expect(!Directory.EnumerateFiles(Root,"*.tmp").Any(f=>f!=ManifestPath(good.Key)+".tmp"),"no partial commits");
+            TestInvalidMetadata(valid);
+            StorageFaultChecks.TestInterruptions();
             if(failures.Count>0) throw new Exception(String.Join(", ",failures));
             Console.WriteLine("Passed {0} filesystem checks. Synthetic data only.",assertions);
         }

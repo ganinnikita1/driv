@@ -48,8 +48,11 @@ namespace DriverScope
     internal sealed partial class Dashboard
     {
         List<VendorResult> vendors = new List<VendorResult>();
+        readonly ScanQuery<List<VendorResult>> computerCatalog=new ScanQuery<List<VendorResult>>();
+        readonly ScanQuery<List<VendorResult>> componentCatalog=new ScanQuery<List<VendorResult>>();
         bool VendorsOpen { get { return Get<RadioButton>("VendorsTab").IsChecked == true; } }
         int PackageCount { get { return vendors.Count(v => v.Package); } }
+        bool CatalogUnavailable { get { return vendors.Any(v=>v.Status=="Каталог недоступен"); } }
         internal static List<VendorResult> Collect(ComputerSnapshot snapshot, bool component)
         {
             var list = new List<VendorResult>();
@@ -64,7 +67,7 @@ namespace DriverScope
             catch (Exception)
             {
                 list.Add(new VendorResult { Brand=component ? "Компоненты" : brand, Title="Не удалось проверить каталог",
-                    Status="Повторите поиск позже", Url=component ? "" : url, Detail="Сайт не ответил или изменил формат сведений о пакетах." });
+                    Status="Каталог недоступен", Url=component ? "" : url, Detail="Сайт не ответил или изменил формат сведений о пакетах." });
             }
             return list;
         }
@@ -77,13 +80,31 @@ namespace DriverScope
             Text("VendorInfo").Text = searching ? "Проверяем официальные каталоги…" : "Нажмите «Найти обновления», чтобы проверить официальные сайты производителей.";
         }
 
+        // A stalled source must not discard a successful Windows Update response
+        // or prevent refreshing the other catalog. Only completed results reach WPF.
+        async Task<List<VendorResult>> SearchSource(ComputerSnapshot snapshot,bool component)
+        {
+            var query=component ? componentCatalog : computerCatalog;
+            string name=component ? "Каталог компонентов" : "Каталог компьютера";
+            try
+            {
+                return await query.Run(()=>Collect(snapshot,component),TimeSpan.FromMinutes(20),name);
+            }
+            catch(Exception ex)
+            {
+                return new List<VendorResult>{new VendorResult {Title=name,Status="Каталог недоступен",
+                    Detail=ex is TimeoutException || ex is InvalidOperationException ? ex.Message : "Повторите поиск позже."}};
+            }
+        }
+
         async Task SearchCatalogs(ComputerSnapshot snapshot)
         {
-            var groups = await Task.WhenAll(Task.Run(()=>Collect(snapshot,false)), Task.Run(()=>Collect(snapshot,true)));
+            var groups = await Task.WhenAll(SearchSource(snapshot,false), SearchSource(snapshot,true));
             vendors = groups.SelectMany(group=>group).OrderByDescending(v=>v.Direct).ThenByDescending(v=>v.Package).ToList();
             Get<ItemsControl>("VendorCards").ItemsSource = vendors;
-            Get<RadioButton>("VendorsTab").Tag = PackageCount.ToString();
-            Text("VendorInfo").Text = vendors.Count == 0 ? "Для этого оборудования нет поддерживаемых каталогов. См. также вкладку «Обновления»."
+            Get<RadioButton>("VendorsTab").Tag = CatalogUnavailable ? "!" : PackageCount.ToString();
+            Text("VendorInfo").Text = CatalogUnavailable ? "Не все каталоги ответили. Проверьте сообщения ниже и повторите поиск позже."
+                : vendors.Count == 0 ? "Для этого оборудования нет поддерживаемых каталогов. См. также вкладку «Обновления»."
                 : "В «Обновить всё» входят совместимые пакеты с подтверждёнными версиями. Комплекты для развёртывания можно скачать отдельно. Прошивки и совпадения по неполной модели требуют ручной проверки.";
             Get<ScrollViewer>("Vendors").ScrollToHome();
         }
@@ -92,7 +113,7 @@ namespace DriverScope
         {
             var button = e.OriginalSource as Button;
             var item = button == null ? null : button.Tag as VendorResult;
-            if (item == null) return;
+            if (item == null || busy || !button.IsEnabled || !button.IsVisible || !vendors.Contains(item)) return;
             if ((string)button.CommandParameter == "download") { DownloadOnly(item); return; }
             if ((string)button.CommandParameter == "install") { PlanUpdates(item); return; }
             if (button.CommandParameter == null)

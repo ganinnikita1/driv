@@ -65,10 +65,19 @@ namespace DriverScope
             return Regex.Match(text ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchLimit);
         }
 
+        static Match UniqueLink(string block, string pattern)
+        {
+            var first=Find(block,pattern);
+            if (!first.Success) return first;
+            for (var next=first.NextMatch();next.Success;next=next.NextMatch())
+                if (next.Groups[1].Value!=first.Groups[1].Value) return Match.Empty;
+            return first;
+        }
+
         static string ReadPage(string url)
         {
             var req = CatalogData.Request(url);
-            req.UserAgent = "driv/4.2.3";
+            req.UserAgent = "driv/4.2.4";
             req.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
             req.Timeout = req.ReadWriteTimeout = 7000;
             req.AllowAutoRedirect = false;
@@ -164,42 +173,39 @@ namespace DriverScope
             string product = Clean(header.Groups[1].Value);
             if (!header.Success || !model.EndsWith("/" + product.ToLowerInvariant().Replace(' ','-') + ".html",StringComparison.Ordinal)) return;
             var gpu = Find(Clean(d.Name), @"Radeon (\d{3,4}M)\b");
-            if (gpu.Success && !Find(html, @"Graphics Model[\s\S]{1,500}?\b" + gpu.Groups[1].Value + @"\b").Success) return;
+            if (gpu.Success && !Find(html, @"Graphics Model(?:(?!<dt\b|</dd>|</div>)[\s\S]){1,500}?\b" + gpu.Groups[1].Value + @"\b").Success) return;
             item.Url = url;
             var system = Find(html, @"Windows " + os + @"\s*-\s*64-Bit Edition");
             if (!system.Success) return;
             string panel = html.Substring(system.Index + system.Length);
-            var end = Find(panel, @"<button[^>]{0,400}accordion-button");
+            var end = Find(panel, @"<button[^>]{0,400}accordion-button|\bWindows (?:10|11)\s*-\s*64-Bit Edition");
             if (end.Success) panel = panel.Substring(0,end.Index);
-            var package = Newest(panel, @"<h4>\s*AMD Software:\s*Adrenalin Edition\s*</h4>(?:(?!<h4\b)[\s\S]){0,500}?<p>Adrenalin\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b(?<channel>[^<]*)</p>(?:(?!<h4\b)[\s\S]){0,600}?Release Date</strong>\s*<p>\s*(\d{4}-\d\d-\d\d)",1,2,true);
+            var package = Newest(panel, @"<h4>\s*AMD Software:\s*Adrenalin Edition\s*</h4>(?:(?!<h4\b|</?article\b)[\s\S]){0,500}?<p>Adrenalin\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b(?<channel>[^<]*)</p>(?:(?!<h4\b|</?article\b)[\s\S]){0,600}?Release Date</strong>\s*<p>\s*(\d{4}-\d\d-\d\d)\s*</p>",1,2,true);
             if (!package.Success) return;
             SetPackage(item, "AMD Software Adrenalin · " + product, package.Groups[1].Value, package.Groups[2].Value,
                 d.Name + " · Windows " + os + " x64. " + Different + " " + OemHint);
 
             // Associate the full package with this exact Windows accordion only.
             // AMD also publishes a small web installer and a separate multi-GPU build.
-            string block = panel.Substring(package.Index);
-            int next = block.IndexOf("<h4>", 4, StringComparison.OrdinalIgnoreCase);
-            if (next >= 0) block = block.Substring(0,next);
+            string block = panel.Substring(package.Index+package.Length);
+            var next = Find(block,@"<h4\b|</?article\b");
+            if (next.Success) block = block.Substring(0,next.Index);
             if (pc.Devices.Count(dev => String.Equals(dev.ClassName,"Display",StringComparison.OrdinalIgnoreCase)
                 && (Find(dev.Name,@"\bRadeon\b").Success || Find(dev.Provider,@"^(?:AMD|Advanced Micro Devices)\b").Success)) > 1)
             {
                 item.Detail = "Обнаружено несколько видеоадаптеров AMD. Проверьте совместный пакет на сайте производителя.";
                 return;
             }
-            if (!AmdWhql(package) || (os == 10 && Environment.OSVersion.Version.Build < 19044)) return;
-            var installer = Find(block,@"<a\s+href=""(https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-" +
+            if (item.Date=="" || !AmdWhql(package) || (os == 10 && Environment.OSVersion.Version.Build < 19044)) return;
+            var installer = UniqueLink(block,@"<a\s+href=""(https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-" +
                 Regex.Escape(item.Version) + @"-win(?:10|11|10-win11)-[a-z]\.exe)""\s+aria-label=""Download AMD Software: Adrenalin Edition""");
             if (!installer.Success || !Find(installer.Groups[1].Value, @"-win(?:" + os + @"|10-win11)-[a-z]\.exe$").Success) return;
             var size = Find(package.Value,@"File Size</strong>\s*<p>\s*([0-9.]+\s*(?:MB|GB))\s*</p>");
-            item.DownloadBytes = Estimate(size.Groups[1].Value);
-            item.DownloadUrl = installer.Groups[1].Value;
-            item.Kind = "amd-exe";
 
             // Release notes can describe two Windows display drivers and a separate NPU.
             // Use only matching Adrenalin display entries. Never infer a particular INF
             // from a marketing release number or count the NPU as a display version.
-            var notes = Find(block,@"href=""(/en/resources/support-articles/release-notes/RN-RAD-WIN-" +
+            var notes = UniqueLink(block,@"href=""(/en/resources/support-articles/release-notes/RN-RAD-WIN-" +
                 Regex.Escape(item.Version.Replace('.','-')) + @"(?:-polaris-vega)?\.html)""");
             if (!notes.Success) return;
             string release = Clean(read("https://www.amd.com" + notes.Groups[1].Value));
@@ -210,8 +216,8 @@ namespace DriverScope
             }
             else
             {
-                var rx = Find(d.Name,@"\bRX\s+(\d{4})");
-                if (!rx.Success || !Find(release,@"<td>AMD Radeon RX [^<]{0,85}\b" + rx.Groups[1].Value + @"(?:M|S)?\b").Success) return;
+                var rx = Find(d.Name,@"\bRX\s+(\d{4})\s*([MS]?)");
+                if (!rx.Success || !Find(release,@"<td>AMD Radeon RX [^<]{0,85}\b" + rx.Groups[1].Value + rx.Groups[2].Value + @"\b").Success) return;
             }
             var versions = new List<Version>();
             var entries = Regex.Matches(release,@"<li>AMD Software: Adrenalin Edition\s+" + Regex.Escape(item.Version) +
@@ -224,6 +230,10 @@ namespace DriverScope
                 if (!Find(row.Value,@"Windows\s+" + os + @"\b").Success || !Version.TryParse(native.Groups[1].Value,out version)) return;
                 if (!versions.Contains(version)) versions.Add(version);
             }
+            if (versions.Count==0) return;
+            item.DownloadBytes = Estimate(size.Groups[1].Value);
+            item.DownloadUrl = installer.Groups[1].Value;
+            item.Kind = "amd-exe";
             Version current;
             item.NativeChoices=String.Join("|",versions.OrderBy(v=>v).Select(v=>v.ToString()));
             if (versions.Count == 1) item.NativeVersion = versions[0].ToString();
@@ -241,7 +251,8 @@ namespace DriverScope
             foreach (XmlNode row in list.SelectNodes("/LookupValueSearch/LookupValues/LookupValue"))
             {
                 if (row["Name"] == null || row["Value"] == null || !match(row["Name"].InnerText.Trim())) continue;
-                if (id != "" || !Find(row["Value"].InnerText,@"^[0-9]{1,8}$").Success) return "";
+                if (id != "" || (row.Attributes["ParentID"]!=null && row.Attributes["ParentID"].Value!=parent) ||
+                    !Find(row["Value"].InnerText,@"\A[0-9]{1,8}\z").Success) return "";
                 id = row["Value"].InnerText;
             }
             return id;
@@ -258,18 +269,20 @@ namespace DriverScope
             if (!gpu.Success) return;
             string series = gpu.Groups[1].Value;
             bool notebook = Find(d.Name,@"\bLaptop\b|\bNotebook\b").Success;
-            string family = NvidiaId(2, "1", name => Find(name,@"\b" + series + @" Series\b").Success &&
-                Find(name,@"\bNotebooks?\b").Success == notebook, read);
+            Func<string,bool> sameFamily = name => Find(name,@"\b" + series + @" Series\b").Success &&
+                Find(name,@"\bNotebooks?\b").Success == notebook;
+            string family = NvidiaId(2, "1", sameFamily, read);
             if (family == "") return;
             string product = NvidiaId(3, family, name => NvName(name) == NvName(d.Name), read);
             if (product == "") return;
             string html = read(NvRoot + "processFind.aspx?psid=" + family + "&pfid=" + product +
                 "&osid=" + (os == 11 ? "135" : "57") + "&lid=1&whql=1&lang=en-us&dtcid=1&dtid=1");
-            var driver = Newest(html,@"//www\.nvidia\.com/download/driverResults\.aspx/(\d{1,9})/en-us['""]>GeForce Game Ready Driver</a>[^<]{0,30}<sup[^>]*>WHQL</sup>[\s\S]{0,180}?<td[^>]*>\s*(\d{3,4}\.\d\d)\s*</td>\s*<td[^>]*>([A-Za-z]+ \d{1,2}, \d{4})",2,3);
+            var driver = Newest(html,@"//www\.nvidia\.com/download/driverResults\.aspx/(\d{1,9})/en-us['""]>GeForce Game Ready Driver</a>[^<]{0,30}<sup[^>]*>WHQL</sup>(?:(?!</?tr\b|<a\b|<td\b)[\s\S]){0,180}?<td[^>]*>\s*(\d{3,4}\.\d\d)\s*</td>\s*<td[^>]*>([A-Za-z]+ \d{1,2}, \d{4})\s*</td>",2,3);
             if (!driver.Success) return;
             item.Url = "https://www.nvidia.com/en-us/drivers/details/" + driver.Groups[1].Value + "/";
             SetPackage(item,"GeForce Game Ready WHQL · " + d.Name,driver.Groups[2].Value,driver.Groups[3].Value,
                 "Windows " + os + " x64. " + Different + (notebook ? " " + OemHint : ""));
+            if (item.Date=="") return;
 
             string json = read("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?" +
                 "func=DriverManualLookup&psid=" + family + "&pfid=" + product + "&osID=" + (os == 11 ? "135" : "57") +
@@ -282,13 +295,31 @@ namespace DriverScope
             if (Value(lookup,"Success") as string != "1" || ids == null || ids.Length != 1) return;
             var info = Value(ids[0],"downloadInfo");
             Func<string,string> field = key => Value(info,key) as string ?? "";
+            Func<string,bool> sameOs = value => Find(WebUtility.UrlDecode(value),@"\AWindows " + os + @"(?: 64-bit)?\z").Success;
             if (field("ID") != driver.Groups[1].Value || field("Version") != item.Version || field("DetailsURL") != item.Url ||
                 field("IsWHQL") != "1" || field("IsBeta") != "0" || field("HasNetInst") != "0" || field("IsActive") != "1" ||
                 field("IsEmailRequired") != "0" || field("Is64Bit") != "1" || field("IsDC") != "1" ||
                 WebUtility.UrlDecode(field("Name")) != "GeForce Game Ready Driver" ||
-                !Find(WebUtility.UrlDecode(field("OSName")),@"^Windows " + os + @"\b").Success) return;
+                !sameOs(field("OSName"))) return;
+            // Some feeds omit secondary fields. When present they must agree
+            // with the product lookup, the WHQL row and the selected x64 OS.
+            if ((Value(info,"Success")!=null && field("Success")!="1") ||
+                (Value(info,"DownloadTypeID")!=null && field("DownloadTypeID")!="1") ||
+                (Value(info,"IsArchive")!=null && field("IsArchive")!="0") ||
+                (Value(info,"IsFeaturePreview")!=null && field("IsFeaturePreview")!="0") ||
+                (Value(info,"IsCRD")!=null && field("IsCRD")!="0")) return;
+            DateTime stamp;
+            if (Value(info,"ReleaseDateTime")!=null &&
+                (!DateTime.TryParseExact(WebUtility.UrlDecode(field("ReleaseDateTime")),"ddd MMM d, yyyy",
+                    CultureInfo.InvariantCulture,DateTimeStyles.AllowWhiteSpaces,out stamp) ||
+                 stamp.ToString("dd.MM.yyyy",CultureInfo.InvariantCulture)!=item.Date)) return;
+            var platforms=Value(info,"OSList") as object[];
+            if (Value(info,"OSList")!=null && (platforms==null ||
+                !platforms.Any(s=>sameOs(Value(s,"OSName") as string ?? "")))) return;
             var seriesList = Value(info,"series") as object[];
-            if (seriesList == null || !seriesList.SelectMany(s => Value(s,"products") as object[] ?? new object[0])
+            if (seriesList == null || !seriesList.Where(s=>Value(s,"seriesname")==null ||
+                sameFamily(WebUtility.UrlDecode(Value(s,"seriesname") as string ?? "")))
+                .SelectMany(s => Value(s,"products") as object[] ?? new object[0])
                 .Any(p => NvName(WebUtility.UrlDecode(Value(p,"productName") as string ?? "")) == NvName(d.Name))) return;
             string version = Regex.Escape(item.Version);
             string expected = @"^https://us\.download\.nvidia\.com/Windows/" + version + "/" + version +

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace DriverScope
 {
@@ -51,7 +52,7 @@ namespace DriverScope
         List<BackupRecord> records;
         Device scope;
         bool working;
-        BackupRecord chosen;
+        BackupRecord chosen, restoreTarget;
         Button Button(string name) { return (Button)window.FindName(name); }
         TextBlock Text(string name) { return (TextBlock)window.FindName(name); }
         BackupRecord Selected { get { return list.SelectedItem as BackupRecord; } }
@@ -67,10 +68,24 @@ namespace DriverScope
             list = (ListBox)window.FindName("Records");
             records = BackupStore.ReadAll();
             Text("Status").Text = "Перед заменой driv сохраняет пакет в вашем профиле Windows и проверяет его файлы. Одинаковые пакеты хранятся в одном экземпляре. Прошивка и настройки устройства в копию не входят.";
-            list.SelectionChanged += (s,e) => Selection();
+            list.SelectionChanged += (s,e) =>
+            {
+                Selection();
+                // Automation can queue Invoke at input priority before a selection change.
+                // Keep the intended row until earlier requests have been processed.
+                var row = Selected;
+                window.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => restoreTarget = row));
+            };
             query.TextChanged += (s,e) => Filter();
             Button("ShowAll").Click += (s,e) => { this.scope = null; query.Clear(); Filter(); };
-            Button("Restore").Click += (s,e) => { if (!working && Selected != null) { chosen = Selected; window.Close(); } };
+            var restore = Button("Restore");
+            restore.Click += (s,e) =>
+            {
+                if (working || !restore.IsEnabled || Selected == null || Selected != restoreTarget) return;
+                chosen = Selected;
+                window.Close();
+            };
+            window.Closed += (s,e) => restore.IsEnabled = false;
             Button("Verify").Click += (s,e) => Verify();
             Button("Folder").Click += (s,e) => Program.Open(window,BackupStore.Root);
             Button("SaveAll").Click += (s,e) =>
@@ -109,6 +124,7 @@ namespace DriverScope
 
         void Filter()
         {
+            var previous = Selected;
             string q = query.Text.Trim();
             Text("Prompt").Visibility = query.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
             list.ItemsSource = records.Where(r => (scope == null || String.Equals(scope.Id,r.DeviceId,StringComparison.OrdinalIgnoreCase))
@@ -116,7 +132,8 @@ namespace DriverScope
             Text("Empty").Text = list.Items.Count > 0 ? "" : q.Length > 0 ? "Совпадений нет." :
                 scope != null ? "Копий для «" + scope.Name + "» пока нет. В карточке устройства нажмите «Создать копию»." :
                 "Копий пока нет. Сохраните все пакеты или откройте нужное устройство и нажмите «Создать копию».";
-            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            if (previous != null && list.Items.Contains(previous)) list.SelectedItem = previous;
+            else if (list.Items.Count > 0) list.SelectedIndex = 0;
             Selection();
         }
 

@@ -145,10 +145,12 @@ namespace DriverScope
             changed("signature unavailable");
             d.Signed=true;
             var exact=d.HardwareIds;
+            var compatible=d.CompatibleIds;
             d.HardwareIds=new[]{"OTHER"};
             d.CompatibleIds=new[]{offer.HardwareId};
             changed("exact hardware match became compatibility only");
             d.HardwareIds=exact;
+            d.CompatibleIds=compatible;
             Check(initial==token(),"same offer restored");
             foreach(string name in new[]{"Net","DISPLAY","Bluetooth","Extension","Сетевой адаптер",null})
             {
@@ -157,6 +159,83 @@ namespace DriverScope
                 Check(new BatchEntry(new Review(pc,offer)).Available!=conflict,"class comparison "+name);
             }
             if(problems.Count!=0) throw new Exception("Stale approval: "+String.Join(", ",problems));
+        }
+
+        static ComputerSnapshot BoundDevices(int count)
+        {
+            var pc=Computer(count);
+            foreach (var d in pc.Devices)
+            {
+                d.ActiveBinding=true;
+                d.HardwareIds=new[]{d.HardwareIds[0],"SHARED","SUFFIX"};
+                d.CompatibleIds=new[]{"TARGET","USB"};
+            }
+            return pc;
+        }
+
+        static BatchEntry Approval(ComputerSnapshot pc,bool windows,bool lower=false)
+        {
+            var d=pc.Devices[0];
+            if (windows)
+            {
+                var offer=Offer(d,1);
+                offer.Title="Display package";
+                offer.HardwareId=lower?"shared":"SHARED";
+                return new BatchEntry(new Review(pc,offer));
+            }
+            return new BatchEntry(pc,new VendorResult {
+                Brand="NVIDIA",Kind="nvidia-exe",Package=true,DeviceId=d.Id,Title="GPU",
+                Current=d.Version,Version="620.00",Url="https://www.nvidia.com/",
+                DownloadUrl="https://us.download.nvidia.com/Windows/620.00/620.00-desktop-win10-win11-64bit-international-dch-whql.exe"
+            });
+        }
+
+        static void BindingApprovals()
+        {
+            foreach (bool windows in new[]{true,false})
+            foreach (int count in windows ? new[]{1,4,16} : new[]{1})
+            {
+                var before=BoundDevices(count);
+                var approved=Approval(before,windows);
+                Check(approved.Available && approved.Devices.Count==count,"valid approval fixture");
+                for (int i=0;i<count;i++)
+                foreach (string change in new[]{"active","hardware","compatible","move","missing","extra","case","order","duplicates"})
+                {
+                    var now=BoundDevices(count);
+                    var d=now.Devices[i];
+                    switch (change)
+                    {
+                        case "active": d.ActiveBinding=false; break;
+                        case "hardware": d.HardwareIds[2]="OTHER"; break;
+                        case "compatible": d.CompatibleIds[1]="OTHER"; break;
+                        case "move":
+                            // Same flattened values, different hardware/compatible boundary.
+                            d.HardwareIds=d.HardwareIds.Take(2).ToArray();
+                            d.CompatibleIds=new[]{"SUFFIX","TARGET","USB"}; break;
+                        case "missing": d.CompatibleIds=null; break;
+                        case "extra": d.HardwareIds=d.HardwareIds.Concat(new[]{"ADDED"}).ToArray(); break;
+                        case "case":
+                            d.Id=d.Id.ToLowerInvariant();
+                            d.HardwareIds=d.HardwareIds.Select(x=>x.ToLowerInvariant()).ToArray();
+                            d.CompatibleIds=d.CompatibleIds.Select(x=>x.ToLowerInvariant()).ToArray(); break;
+                        case "order": Array.Reverse(d.HardwareIds); Array.Reverse(d.CompatibleIds); break;
+                        case "duplicates":
+                            d.HardwareIds=d.HardwareIds.Concat(new[]{"shared","SUFFIX"}).ToArray();
+                            d.CompatibleIds=new[]{"USB","usb","target","TARGET"}; break;
+                    }
+                    now.Devices.Reverse();
+                    var refreshed=Approval(now,windows,change=="case");
+                    bool same=change=="case" || change=="order" || change=="duplicates";
+                    Check(refreshed.Available && Recovery.SameBinding(before.Devices[i],d)==same &&
+                        (refreshed.Id==approved.Id)==same,(windows?"WUA":"EXE")+" approval "+change+" device "+i);
+                }
+                var tokens=new HashSet<string>();
+                foreach (string[] ids in new string[][]{null,new string[0],new string[]{null},new[]{""}})
+                {
+                    before.Devices[0].CompatibleIds=ids;
+                    Check(tokens.Add(Approval(before,windows).Id),"distinguish missing and empty ID sets");
+                }
+            }
         }
 
         static void WindowsCompletion()
@@ -443,6 +522,7 @@ namespace DriverScope
             Versions();
             WindowsMatrix();
             ReplayIdentity();
+            BindingApprovals();
             WindowsCompletion();
             RevisionsAndSize();
             QueueOrder(LargePlan());

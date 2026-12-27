@@ -50,7 +50,7 @@ namespace DriverScope
             const int limit = 2 * 1024 * 1024;
             var request = CatalogData.Request(Api + path + Region);
             request.Referer = Downloads;
-            request.UserAgent = "driv/4.2.3";
+            request.UserAgent = "driv/4.2.4";
             request.AllowAutoRedirect = false;
             request.Timeout = request.ReadWriteTimeout = 11000;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -169,7 +169,9 @@ namespace DriverScope
                 {
                     if (item == null || String.IsNullOrEmpty(item.attachmentName) || String.IsNullOrEmpty(item.versionNumber) ||
                         item.attachmentName.Length > 250 || item.versionNumber.Length > 100 ||
-                        item.knowTypeId == "630" || item.knowTypeId == "6310" || Regex.IsMatch(item.attachmentName, @"\bBIOS|PC\s*Manager", RegexOptions.IgnoreCase)) continue;
+                        item.knowTypeId == "630" || item.knowTypeId == "6310" ||
+                        Regex.IsMatch(item.attachmentName, @"(?<![A-Z0-9])BIOS|PC[\s_-]*Manager",
+                            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) continue;
                     string name = Regex.Split(item.attachmentName, @"[ _]\d+")[0].Replace('_',' ');
                     var target = Local(pc, name);
                     string current = target == null ? "" : target.Version;

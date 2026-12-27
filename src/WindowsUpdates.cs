@@ -182,7 +182,8 @@ namespace DriverScope
                 if (!Matches((object)selected,approved.Id,approved.Revision)) continue;
                 var current=Describe((object)selected);
                 if (current.Title==approved.Title && current.Date==approved.Date &&
-                    current.HardwareId==approved.HardwareId && current.ClassName==approved.ClassName &&
+                    String.Equals(current.HardwareId,approved.HardwareId,StringComparison.OrdinalIgnoreCase) &&
+                    current.ClassName==approved.ClassName &&
                     current.Manufacturer==approved.Manufacturer && current.Model==approved.Model &&
                     current.Deployment==approved.Deployment && current.BrowseOnly==approved.BrowseOnly &&
                     (beforeLicense ? current.Eula==approved.Eula : (bool)selected.EulaAccepted)) return selected;

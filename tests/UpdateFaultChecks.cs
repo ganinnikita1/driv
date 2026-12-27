@@ -239,6 +239,12 @@ namespace DriverScope
                 },()=>{if(step==2) pair.Value(fake);},s=>{},CancellationToken.None,out reboot);
                 Check(!accepted && fake.Steps==(step==0?"":"AD"),"metadata "+step+" "+pair.Key);
             }
+            // The evidence from PnP and the two WUA lookups may use different casing.
+            var same=new Service{DriverHardwareID=@"PCI\VEN_10DE&DEV_1A23"};
+            same.AfterDownload=()=>same.DriverHardwareID=@"Pci\Ven_10DE&Dev_1A23";
+            bool installed=Try(same,o=>{same.DriverHardwareID=same.DriverHardwareID.ToLowerInvariant();return true;},
+                ()=>{},s=>{},CancellationToken.None,out reboot);
+            Check(installed && same.Steps=="ADI","case-only hardware ID variation rejected");
         }
 
         static void Cancellation()

@@ -54,18 +54,36 @@ namespace DriverScope
             this.progress=progress;
         }
 
-        public List<BatchEntry> Resolve(string[] ids)
+        public Task<List<BatchEntry>> Resolve(string[] ids)
         {
             using (var user=WindowsIdentity.GetCurrent())
                 if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
                     throw new InvalidOperationException("Для установки требуются права администратора.");
+            return ResolveReads(ids,Inventory.Read,()=>WindowsUpdates.Search(null),pc=>Dashboard.Collect(pc,true),
+                TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(20));
+        }
+
+        // Only abandon read-only queries before confirmation. Installing a driver
+        // must continue to hold the installation lock until Windows or the EXE exits.
+        internal async Task<List<BatchEntry>> ResolveReads(string[] ids,Func<ComputerSnapshot> read,
+            Func<List<DriverOffer>> windows,Func<ComputerSnapshot,List<VendorResult>> catalog,
+            TimeSpan localTimeout,TimeSpan networkTimeout)
+        {
+            cancel.ThrowIfCancellationRequested();
             status("Проверяем состав компьютера…");
-            var snapshot=Inventory.Read();
+            var snapshot=await new ScanQuery<ComputerSnapshot>().Run(read,localTimeout,"Опрос устройств",cancel);
             cancel.ThrowIfCancellationRequested();
             status("Повторно сверяем выбранные версии с официальными источниками…");
-            var w=Task.Run(()=>ids.Any(x=>x[0]=='W') ? WindowsUpdates.Search(null).Select(o=>new Review(snapshot,o)).ToList() : new List<Review>());
-            var c=ids.Any(x=>x[0]=='V') ? Dashboard.Collect(snapshot,true) : new List<VendorResult>();
-            var plan=BatchEntry.Plan(snapshot,w.GetAwaiter().GetResult(),c);
+            var w=ids.Any(x=>x[0]=='W') ? new ScanQuery<List<DriverOffer>>().Run(windows,networkTimeout,"Поиск Windows Update",cancel)
+                : Task.FromResult(new List<DriverOffer>());
+            var c=ids.Any(x=>x[0]=='V') ? new ScanQuery<List<VendorResult>>().Run(()=>catalog(snapshot),networkTimeout,"Поиск в каталоге",cancel)
+                : Task.FromResult(new List<VendorResult>());
+            // The user can stop a pending query after the other source has failed.
+            // Keep this a pre-confirmation cancellation, not an installation error.
+            try { await Task.WhenAll(w,c); }
+            catch { cancel.ThrowIfCancellationRequested(); throw; }
+            cancel.ThrowIfCancellationRequested();
+            var plan=BatchEntry.Plan(snapshot,w.Result.Select(o=>new Review(snapshot,o)).ToList(),c.Result);
             cancel.ThrowIfCancellationRequested();
             var chosen=plan.Where(e=>ids.Contains(e.Id)).ToList();
             if (chosen.Count!=ids.Length || !BatchEntry.Consistent(chosen))

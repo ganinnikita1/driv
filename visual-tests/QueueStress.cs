@@ -20,7 +20,19 @@ namespace DriverScope
         internal static VendorResult Vendor;
         internal static bool FailInventory, FailWindows;
         internal static int Reads, Searches;
+        internal static int Links, Packages, Components;
+        internal static bool FailCatalog;
+        internal static VendorResult ComputerPackage;
+        internal static TimeSpan CatalogLimit=TimeSpan.FromSeconds(6),UpdateLimit=TimeSpan.FromSeconds(6);
+        internal static readonly ManualResetEventSlim UpdateEntered=new ManualResetEventSlim();
+        internal static readonly ManualResetEventSlim UpdateReleased=new ManualResetEventSlim(true);
+        internal static readonly ManualResetEventSlim UpdateReturned=new ManualResetEventSlim();
+        internal static readonly ManualResetEventSlim Entered=new ManualResetEventSlim();
+        internal static readonly ManualResetEventSlim Released=new ManualResetEventSlim(true);
+        internal static readonly ManualResetEventSlim Returned=new ManualResetEventSlim();
         internal static readonly ManualResetEventSlim Ready=new ManualResetEventSlim(true);
+        internal static void Link(string url) { ++Links; }
+        internal static bool Details(Review selected) { ++Packages;return false; }
         internal static ComputerSnapshot Inventory()
         {
             Interlocked.Increment(ref Reads);
@@ -31,18 +43,44 @@ namespace DriverScope
         internal static List<DriverOffer> Windows()
         {
             Interlocked.Increment(ref Searches);
-            if(FailWindows)throw new InvalidOperationException("Synthetic update failure");
-            return Offers;
+            var offers=Offers;
+            UpdateEntered.Set();
+            try
+            {
+                if(!UpdateReleased.Wait(8000))throw new TimeoutException("Test update gate");
+                if(FailWindows)throw new InvalidOperationException("Synthetic update failure");
+                return offers;
+            }
+            finally {UpdateReturned.Set();}
         }
         internal static List<VendorResult> Catalog(ComputerSnapshot snapshot,bool component)
         {
-            return !component || Vendor==null ? new List<VendorResult>() : new List<VendorResult>{Vendor};
+            var item=component?Vendor:ComputerPackage;
+            if(component)
+            {
+                Interlocked.Increment(ref Components);
+                Entered.Set();
+                try
+                {
+                    if(!Released.Wait(8000))throw new TimeoutException("Test catalog gate");
+                    if(FailCatalog)throw new InvalidOperationException("Synthetic catalog failure");
+                }
+                finally {Returned.Set();}
+            }
+            return item==null ? new List<VendorResult>() : new List<VendorResult>{item};
         }
     }
 
     internal sealed partial class Dashboard
     {
         internal string PreviewSupportUrl { get {return supportUrl;} }
+        internal void PreviewAutomatic() {ScanCore(true,false,true);}
+        internal void PreviewCanceledOperation()
+        {
+            // Same state transitions as returning from a denied elevation. No child is created.
+            SetBusy(true,"Test","Test");
+            UpdateStatus();
+        }
     }
 
     internal static partial class QueueInterfaceChecks
@@ -168,6 +206,10 @@ namespace DriverScope
             Click(all);
             PumpScan(window);
             Expect(all.IsEnabled && cards.Items.Count==0 && vendors.Items.Count==1,"partial results");
+            string error=((TextBlock)window.FindName("UpdateInfo")).Text;
+            board.PreviewCanceledOperation();
+            bool keptError=((TextBlock)window.FindName("UpdateInfo")).Text==error &&
+                (string)((RadioButton)window.FindName("UpdatesTab")).Tag=="!";
             QueueFixtures.FailWindows=false;
             QueueFixtures.Vendor=null;
             Inspect((w,root)=>{
@@ -179,6 +221,148 @@ namespace DriverScope
             PumpScan(window);
             Expect(cards.Items.Count==offers.Count && vendors.Items.Count==0 && all.IsEnabled,"full recovery");
             Expect(QueueFixtures.Reads==scans+5 && QueueFixtures.Searches==searches+3,"exact service counts");
+            if(boards.Count<=2)CatalogFlow(board,pc,offers,keptError);
+            else Expect(keptError,"partial failure lost after canceled operation");
+        }
+        static void CatalogFlow(Dashboard board,ComputerSnapshot pc,List<DriverOffer> offers,bool keptError)
+        {
+            var window=board.Window;
+            var scan=(Button)window.FindName("Scan");
+            var refresh=(Button)window.FindName("Refresh");
+            var cards=(ItemsControl)window.FindName("Cards");
+            var vendors=(ItemsControl)window.FindName("VendorCards");
+            var tab=(RadioButton)window.FindName("VendorsTab");
+            var updates=(RadioButton)window.FindName("UpdatesTab");
+            var headline=(TextBlock)window.FindName("Headline");
+            var issues=new List<string>();
+            Action<bool,string> check=(ok,message)=>{++assertions;if(!ok)issues.Add(message);};
+            check(keptError,"lost Windows error after canceled operation");
+            var d=pc.Devices[0];
+            var active=new VendorResult{ Brand="Intel",Package=true,Kind="intel-exe",Current=d.Version,DeviceId=d.Id,
+                Title="Late offer",NativeVersion="3.1.0.3",Url="https://www.intel.com/",
+                DownloadUrl="https://downloadmirror.intel.com/999999/WiFi-Sample.exe"};
+            QueueFixtures.Vendor=active;
+            Click(scan);PumpScan(window);
+            updates.IsChecked=true;Idle();window.UpdateLayout();
+            var package=Controls<Button>(cards).First(b=>b.Tag is Review);
+            int visits=QueueFixtures.Packages;
+            Fire(package);
+            check(QueueFixtures.Packages==visits+1,"active Windows card blocked");
+            tab.IsChecked=true;Idle();window.UpdateLayout();
+            Fire(package);
+            check(QueueFixtures.Packages==visits+1,"hidden Windows card opened");
+            var link=Controls<Button>(vendors).Single(b=>b.Tag==active && b.CommandParameter==null);
+            int links=QueueFixtures.Links;
+            Fire(link);
+            check(QueueFixtures.Links==links+1,"active vendor link blocked");
+            updates.IsChecked=true;Idle();
+            Fire(link);
+            check(QueueFixtures.Links==links+1,"hidden vendor link opened");
+            Click(refresh);PumpScan(window);
+            tab.IsChecked=true;Idle();
+            // Deliver an old card click to the same routed handler after a refresh.
+            bool stale=false;
+            QueueTestWindow.Inspect=(w,root)=>{stale=true;Click(Button(root,"Отмена"));};
+            try
+            {
+                vendors.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent,
+                    new Button{Tag=active,CommandParameter="install"}));
+            }
+            finally {QueueTestWindow.Inspect=null;}
+            check(!stale,"cleared vendor card opened preview");
+            QueueFixtures.ComputerPackage=new VendorResult{Brand="Dell",Package=true,Title="OEM result",Version="1",
+                Url="https://www.dell.com/",Kind="oem-pack"};
+            QueueFixtures.FailCatalog=true;
+            Click(scan);PumpScan(window);
+            check(cards.Items.Count==offers.Count && vendors.Items.Contains(QueueFixtures.ComputerPackage) &&
+                !((TextBlock)window.FindName("UpdateInfo")).Text.Contains("Synthetic"),"catalog failure lost other sources");
+            check((string)tab.Tag=="!" && headline.Text.Contains("частич"),"missing partial status");
+            var all=(Button)window.FindName("UpdateAll");
+            Inspect((w,root)=>{
+                check(Text(root,"Не все каталоги производителей доступны") && !Text(root,"Windows Update не завершил поиск")
+                    && Controls<CheckBox>(root).Any(),"partial catalog warning with valid Windows offers");
+                Click(Button(root,"Отмена"));
+            });
+            Click(all);
+            QueueFixtures.FailCatalog=false;
+            QueueFixtures.Vendor=new VendorResult{Brand="Intel",Status="Каталог недоступен",Title="Unavailable"};
+            Click(scan);PumpScan(window);
+            check((string)tab.Tag=="!" && headline.Text.Contains("частич"),"unavailable catalog reported complete");
+            var computerPackage=QueueFixtures.ComputerPackage;
+            QueueFixtures.ComputerPackage=null;
+            QueueFixtures.Offers=new List<DriverOffer>();
+            Click(scan);PumpScan(window);
+            check(((TextBlock)window.FindName("Hint")).Text.Contains("Не все каталоги доступны") && (string)tab.Tag=="!",
+                "unavailable catalog reported zero packages");
+            Inspect((w,root)=>{
+                check(Text(root,"Не все каталоги производителей доступны") && !Controls<CheckBox>(root).Any(),
+                    "empty results hid partial catalog warning");
+                Click(Button(root,"Закрыть"));
+            });
+            Click(all);
+            QueueFixtures.ComputerPackage=computerPackage;
+            QueueFixtures.Offers=offers;
+            QueueFixtures.Vendor=active;
+            QueueFixtures.Entered.Reset();QueueFixtures.Returned.Reset();QueueFixtures.Released.Reset();
+            QueueFixtures.CatalogLimit=TimeSpan.FromMilliseconds(250);
+            int queries=QueueFixtures.Components;
+            bool bounded=false;
+            try
+            {
+                Click(scan);
+                var wait=Stopwatch.StartNew();
+                while(!QueueFixtures.Entered.IsSet && wait.ElapsedMilliseconds<2000){Idle();Thread.Sleep(2);}
+                check(QueueFixtures.Entered.IsSet,"catalog worker did not start");
+                for(int i=0;i<20;i++){tab.IsChecked=true;updates.IsChecked=true;}
+                while(!refresh.IsEnabled && wait.ElapsedMilliseconds<2000){Idle();Thread.Sleep(2);}
+                bounded=refresh.IsEnabled;
+                check(bounded,"hung catalog blocked dashboard");
+                if(bounded)
+                {
+                    check(cards.Items.Count==offers.Count && vendors.Items.Contains(QueueFixtures.ComputerPackage) &&
+                        !vendors.Items.Contains(active),"timeout lost current sources");
+                    Click(scan);PumpScan(window);
+                    check(QueueFixtures.Components==queries+1 && cards.Items.Count==offers.Count,
+                        "overlapping catalog worker or lost Windows cards");
+                    Click(refresh);PumpScan(window);
+                }
+            }
+            finally {QueueFixtures.Released.Set();QueueFixtures.CatalogLimit=TimeSpan.FromSeconds(6);}
+            if(!QueueFixtures.Returned.Wait(2000))throw new TimeoutException("Test catalog did not finish");
+            PumpScan(window);
+            if(bounded)check(cards.Items.Count==0 && vendors.Items.Count==0,"late catalog repopulated cleared dashboard");
+            QueueFixtures.ComputerPackage=null;
+            Click(scan);PumpScan(window);
+            check(cards.Items.Count==offers.Count && vendors.Items.Contains(active) && (string)tab.Tag=="1" &&
+                !headline.Text.Contains("частич"),"catalog unavailable after retry");
+            var devices=(RadioButton)window.FindName("DevicesTab");
+            QueueFixtures.UpdateEntered.Reset();QueueFixtures.UpdateReturned.Reset();QueueFixtures.UpdateReleased.Reset();
+            QueueFixtures.UpdateLimit=TimeSpan.FromMilliseconds(250);
+            int searches=QueueFixtures.Searches;
+            try
+            {
+                board.PreviewAutomatic();
+                var wait=Stopwatch.StartNew();
+                while(!QueueFixtures.UpdateEntered.IsSet && wait.ElapsedMilliseconds<2000){Idle();Thread.Sleep(2);}
+                check(QueueFixtures.UpdateEntered.IsSet,"Windows worker did not start");
+                for(int i=0;i<20;i++){tab.IsChecked=true;updates.IsChecked=true;}
+                devices.IsChecked=true;
+                PumpScan(window);
+                check(devices.IsChecked==true && (string)updates.Tag=="!" && cards.Items.Count==0 &&
+                    vendors.Items.Contains(active),"automatic timeout changed tab or hid vendor result");
+                board.PreviewAutomatic();PumpScan(window);
+                check(QueueFixtures.Searches==searches+1 && vendors.Items.Contains(active),"duplicate Windows worker");
+                Click(refresh);PumpScan(window);
+            }
+            finally {QueueFixtures.UpdateReleased.Set();QueueFixtures.UpdateLimit=TimeSpan.FromSeconds(6);}
+            if(!QueueFixtures.UpdateReturned.Wait(2000))throw new TimeoutException("Test update did not finish");
+            PumpScan(window);
+            check(cards.Items.Count==0 && vendors.Items.Count==0,"late Windows result overwrote refresh");
+            QueueFixtures.Vendor=null;
+            board.PreviewAutomatic();PumpScan(window);
+            check(devices.IsChecked==true && vendors.Items.Count==0 && cards.Items.Count==offers.Count &&
+                (string)updates.Tag==offers.Count.ToString(),"automatic retry lost current results");
+            if(issues.Count!=0)throw new Exception("Catalog flow: "+String.Join(", ",issues));
         }
         static void Reopen(Dashboard board,ComputerSnapshot pc,List<DriverOffer> offers)
         {

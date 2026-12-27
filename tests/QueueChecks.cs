@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Controls;
 
 namespace DriverScope
@@ -332,6 +334,117 @@ namespace DriverScope
             Check(vendor() != original, "installed version changed");
         }
 
+        static void ResolveChecks()
+        {
+            var d=Adapter("A");
+            var pc=Computer(d);
+            var windows=Offer(d);
+            var vendor=Nvidia(d);
+            var w=new BatchEntry(new Review(pc,windows)).Id;
+            var v=new BatchEntry(pc,vendor).Id;
+            var limit=TimeSpan.FromSeconds(10);
+            var quick=TimeSpan.FromMilliseconds(35);
+            foreach(var id in new[]{w,v})
+            {
+                var engine=new QueueEngine(CancellationToken.None,_=>{},null);
+                var entries=engine.ResolveReads(new[]{id},()=>pc,()=>{
+                    if (id!=w) throw new Exception("Unrequested WUA search");
+                    return new List<DriverOffer>{windows};
+                },_=>{
+                    if (id!=v) throw new Exception("Unrequested vendor lookup");
+                    return new List<VendorResult>{vendor};
+                },limit,limit).GetAwaiter().GetResult();
+                Check(entries.Count==1 && entries[0].Id==id,"revalidate selected source "+id[0]);
+            }
+            foreach(var phase in new[]{"inventory","windows","catalog"})
+            foreach(bool stop in new[]{true,false})
+            using(var cancel=new CancellationTokenSource())
+            using(var started=new ManualResetEventSlim())
+            using(var release=new ManualResetEventSlim())
+            using(var finished=new ManualResetEventSlim())
+            {
+                int reports=0;
+                var engine=new QueueEngine(cancel.Token,_=>Interlocked.Increment(ref reports),null);
+                Action<string> delay=name=>{
+                    if(name!=phase)return;
+                    started.Set();
+                    try
+                    {
+                        if(!release.Wait(10000))throw new Exception("Test release failed");
+                        if(!stop)throw new InvalidOperationException("Late source failure");
+                    }
+                    finally{finished.Set();}
+                };
+                var selected=new[]{phase=="catalog"?v:w};
+                var job=engine.ResolveReads(selected,()=>{delay("inventory");return pc;},
+                    ()=>{delay("windows");return new List<DriverOffer>{windows};},
+                    _=>{delay("catalog");return new List<VendorResult>{vendor};},
+                    !stop && phase=="inventory"?quick:limit,!stop && phase!="inventory"?quick:limit);
+                try
+                {
+                    if(!started.Wait(5000))throw new Exception("Test worker did not start");
+                    if(stop)cancel.Cancel();
+                    Check(SpinWait.SpinUntil(()=>job.IsCompleted,4000),"bounded wait "+phase);
+                    bool rejected=false;
+                    try {job.GetAwaiter().GetResult();}
+                    catch(OperationCanceledException){rejected=stop;}
+                    catch(TimeoutException){rejected=!stop;}
+                    Check(rejected && reports==(phase=="inventory"?1:2),"no plan after cancellation or timeout "+phase);
+                }
+                finally
+                {
+                    release.Set();
+                    if(!finished.Wait(5000))throw new Exception("Worker stayed blocked");
+                }
+            }
+            using(var cancel=new CancellationTokenSource())
+            {
+                cancel.Cancel();
+                var engine=new QueueEngine(cancel.Token,_=>{throw new Exception("Canceled query started");},null);
+                var job=engine.ResolveReads(new[]{v},null,null,null,limit,limit);
+                Check(job.IsCanceled,"canceled before revalidation");
+            }
+            // Task.WhenAll normally prioritizes a fault, even if the user stopped
+            // the outstanding lookup before any installation was confirmed.
+            foreach(bool failWindows in new[]{true,false})
+            foreach(bool stop in new[]{false,true})
+            using(var cancel=new CancellationTokenSource())
+            using(var failed=new ManualResetEventSlim())
+            using(var waiting=new ManualResetEventSlim())
+            using(var release=new ManualResetEventSlim())
+            using(var returned=new ManualResetEventSlim())
+            {
+                var engine=new QueueEngine(cancel.Token,_=>{},null);
+                Action<bool> source=isWindows=>{
+                    if(isWindows==failWindows)
+                    {
+                        failed.Set();
+                        throw new InvalidOperationException("Source failure");
+                    }
+                    waiting.Set();
+                    try {if(!release.Wait(10000))throw new Exception("Test release failed");}
+                    finally {returned.Set();}
+                };
+                var job=engine.ResolveReads(new[]{v,w},()=>pc,()=>{source(true);return new List<DriverOffer>{windows};},
+                    _=>{source(false);return new List<VendorResult>{vendor};},limit,limit);
+                try
+                {
+                    if(!failed.Wait(5000) || !waiting.Wait(5000))throw new Exception("Sources did not run");
+                    if(stop)cancel.Cancel();else release.Set();
+                    bool expected=false;
+                    try {job.GetAwaiter().GetResult();}
+                    catch(OperationCanceledException){expected=stop;}
+                    catch(InvalidOperationException ex){expected=!stop && ex.Message=="Source failure";}
+                    Check(expected,"cancellation while another source failed, stop="+stop+" WUA="+failWindows);
+                }
+                finally
+                {
+                    release.Set();
+                    if(!returned.Wait(5000))throw new Exception("Worker stayed blocked");
+                }
+            }
+        }
+
         static void DownloadHosts()
         {
             const string root = "https://drivers.amd.com/";
@@ -356,6 +469,7 @@ namespace DriverScope
             LargeSelection();
             InvalidVersions();
             Revalidation();
+            Task.Run((Action)ResolveChecks).GetAwaiter().GetResult();
             DownloadHosts();
             return passed;
         }

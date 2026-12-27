@@ -37,14 +37,33 @@ namespace DriverScope
             }
         }
 
+        static string CanonicalId(string value)
+        {
+            return (value ?? "").ToUpperInvariant();
+        }
+
+        static IEnumerable<string> IdSet(string[] values)
+        {
+            // Match Recovery.SameBinding's unordered, case-insensitive sets. Keep
+            // missing arrays distinct from empty ones and frame both sets separately.
+            if (values==null) { yield return "-1"; yield break; }
+            var ids=values.Select(id=>id==null ? "" : "+"+CanonicalId(id))
+                .Distinct(StringComparer.Ordinal).OrderBy(id=>id,StringComparer.Ordinal).ToArray();
+            yield return ids.Length.ToString(CultureInfo.InvariantCulture);
+            foreach (var id in ids) yield return id;
+        }
+
         static IEnumerable<string> Snapshot(IEnumerable<Device> devices)
         {
-            foreach (var d in devices.OrderBy(d=>d.Id,StringComparer.Ordinal))
+            foreach (var d in devices.OrderBy(d=>d.Id,StringComparer.OrdinalIgnoreCase))
             {
-                yield return d.Id; yield return d.Inf; yield return d.Version; yield return d.Date;
+                yield return CanonicalId(d.Id); yield return d.Inf; yield return d.Version; yield return d.Date;
                 yield return d.ClassName; yield return d.Provider; yield return d.Manufacturer;
                 yield return d.ErrorCode.ToString(CultureInfo.InvariantCulture);
                 yield return d.Signed.HasValue ? d.Signed.Value.ToString() : "";
+                yield return d.ActiveBinding.ToString();
+                foreach (var id in IdSet(d.HardwareIds)) yield return id;
+                foreach (var id in IdSet(d.CompatibleIds)) yield return id;
             }
         }
 
@@ -84,7 +103,7 @@ namespace DriverScope
             if (Available && (!DriverVersion(offer.Version,out parsed) || Devices.Any(d=>!DriverVersion(d.Version,out parsed))))
                 Block="Для массовой установки нужны полные версии драйвера и пакета.";
             Id="W"+Hash(new[]{offer.Id.ToString("D"),offer.Revision.ToString(CultureInfo.InvariantCulture),
-                offer.HardwareId,offer.ClassName,offer.Manufacturer,offer.Model,offer.Version,offer.Date,
+                CanonicalId(offer.HardwareId),offer.ClassName,offer.Manufacturer,offer.Model,offer.Version,offer.Date,
                 offer.Title,offer.Optional.ToString(),offer.Eula,offer.Deployment.ToString(CultureInfo.InvariantCulture),
                 offer.BrowseOnly.ToString(),match.CompatibleOnly.ToString()}.Concat(Snapshot(Devices)));
         }
@@ -108,7 +127,7 @@ namespace DriverScope
                 Summary+="\nВерсии драйвера в пакете — " + (!String.IsNullOrEmpty(item.NativeChoices) ? item.NativeChoices.Replace("|"," или ") : item.NativeFloor);
             else if (Available && !String.IsNullOrEmpty(item.NativeVersion)) Summary+="\nДрайвер в пакете " + item.NativeVersion;
             Id="V"+Hash(new[]{item.Brand,item.Kind,item.Title,item.Version,item.Date,item.DownloadUrl,item.SHA256,
-                item.NativeVersion,item.NativeFloor,item.NativeChoices,item.DeviceId}.Concat(Snapshot(Devices)));
+                item.NativeVersion,item.NativeFloor,item.NativeChoices,CanonicalId(item.DeviceId)}.Concat(Snapshot(Devices)));
         }
 
         public static bool IsBrand(Device d,string expected)

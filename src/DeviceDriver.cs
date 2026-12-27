@@ -10,8 +10,19 @@ using System.Text.RegularExpressions;
 
 namespace DriverScope
 {
+    internal interface IDriverTarget : IDisposable
+    {
+        string Version { get; }
+        string Provider { get; }
+        string Description { get; }
+        string Date { get; }
+        void Select(string inf);
+        bool Install(IntPtr parent);
+        bool Rollback(IntPtr parent);
+    }
+
     // One PnP instance per handle. Never uninstall a package shared by other devices.
-    internal sealed class DeviceDriver : IDisposable
+    internal sealed class DeviceDriver : IDriverTarget
     {
         const int Compatible = 2, SingleInf = 0x10000;
         [StructLayout(LayoutKind.Sequential)]

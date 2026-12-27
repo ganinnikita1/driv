@@ -1,0 +1,96 @@
+driv 4.2.4.0
+1. build.ps1 -Stress
+Passed 566 regular checks.
+Clock transitions: 12000. History boundaries: 0 to 768 offers, 550 variants.
+AMD: 160 shuffled catalog pairs with truncated notes, mismatched versions and timeouts.
+NVIDIA: 512 interrupted responses across 4 stages, 15 missing fields.
+Simultaneous requests: 24 groups of 8, each followed by a retry.
+Watch: 4096 clock corrections, 128 source cycles, 8 late replies, 21466 checks.
+Passed 38370 catalog and scheduling stress checks.
+Passed 70107 admin stress checks.
+Passed 18723 driver stress checks.
+Passed 5762 backup stress checks.
+Passed 760 Windows Update fault checks.
+Passed 1564 download fault checks.
+Passed 135852 checks. No system or network operations.
+2. build.ps1 -StorageTest
+Passed 445 filesystem checks. Synthetic data only.
+3. visual-tests/run.ps1 -Stress
+Passed 696 dashboard stress checks
+Passed 2548 setup stress checks
+Passed 280 UI checks
+4. visual-tests/run-queue.ps1
+Passed 54 WPF checks. Synthetic data only. Native dialog hosting and elevation disabled.
+5. visual-tests/run-queue.ps1 -Stress
+Minimum scroll viewport, mode 0: 76,7 DIP
+Minimum scroll viewport, mode 1: 44,0 DIP
+Minimum scroll viewport, mode 2: 38,7 DIP
+Cycle 2, elapsed 3,7s, app windows 0, weak dashboard/preview 0/0, heap 3,42 MiB, private 161,4 MiB, handles 940, GDI 12, USER 18
+Cycle 16, elapsed 12,2s, app windows 0, weak dashboard/preview 0/0, heap 3,50 MiB, private 196,9 MiB, handles 946, GDI 12, USER 19
+Cycle 32, elapsed 22,0s, app windows 0, weak dashboard/preview 0/0, heap 3,46 MiB, private 202,3 MiB, handles 948, GDI 12, USER 20
+Cycle 48, elapsed 32,3s, app windows 0, weak dashboard/preview 0/0, heap 3,58 MiB, private 204,6 MiB, handles 961, GDI 12, USER 21
+Cycle 64, elapsed 42,4s, app windows 0, weak dashboard/preview 0/0, heap 3,49 MiB, private 223,1 MiB, handles 963, GDI 12, USER 22
+Cycle 80, elapsed 52,0s, app windows 0, weak dashboard/preview 0/0, heap 3,50 MiB, private 217,5 MiB, handles 963, GDI 12, USER 22
+Cycle 96, elapsed 61,6s, app windows 0, weak dashboard/preview 0/0, heap 3,50 MiB, private 201,3 MiB, handles 960, GDI 12, USER 22
+Passed 27105 checks, 1638 previews, 96 dashboards, 506 inventory and 306 Windows Update fakes.
+
+6. visual-tests/run-restore.ps1
+Passed 21, failed 0
+Additional runs outside the total
+native 1 Passed 135852 checks. No system or network operations.
+native 2 Passed 135852 checks. No system or network operations.
+native 3 Passed 135852 checks. No system or network operations.
+x86 1 Passed 135852 checks. No system or network operations.
+x86 2 Passed 135852 checks. No system or network operations.
+x86 3 Passed 135852 checks. No system or network operations.
+tests/run-lock.ps1 -Rounds 10
+PASS round 1: x86/x64 release, abandoned handover and 8-process race.
+PASS round 2: x86/x64 release, abandoned handover and 8-process race.
+PASS round 3: x86/x64 release, abandoned handover and 8-process race.
+PASS round 4: x86/x64 release, abandoned handover and 8-process race.
+PASS round 5: x86/x64 release, abandoned handover and 8-process race.
+PASS round 6: x86/x64 release, abandoned handover and 8-process race.
+PASS round 7: x86/x64 release, abandoned handover and 8-process race.
+PASS round 8: x86/x64 release, abandoned handover and 8-process race.
+PASS round 9: x86/x64 release, abandoned handover and 8-process race.
+PASS round 10: x86/x64 release, abandoned handover and 8-process race.
+PASS: children=280, fake launches=130, blocked=150, verified abandoned recoveries=20.
+Local read-only Windows API probes
+Present count=223 changes=0
+Full count=223 changes=0
+Full count=223 changes=0
+Present count=223 changes=0
+Present count=223 changes=0
+Full count=223 changes=0
+Full count=223 changes=0
+Present count=223 changes=0
+Isolated signed NetKVM backup compatibility, synthetic device IDs, no installation
+driv 4.2.3.0 seed
+PASS 100.101.104.28400 files=10 signature=Microsoft Windows Hardware Compatibility Publisher digest=1b9ddf796352144e733aac95929dce0effeecfae0dd13a49745f0ed2a8d35d3b
+Records=1 packages=1
+driv 4.2.4.0 reuse
+PASS 100.101.104.28400 files=10 signature=Microsoft Windows Hardware Compatibility Publisher digest=1b9ddf796352144e733aac95929dce0effeecfae0dd13a49745f0ed2a8d35d3b
+PASS 100.103.104.30200 files=6 signature=Microsoft Windows Hardware Compatibility Publisher digest=e671acab5525ad5a1cf1c8b1bd2b93269eec800a3a3770ab0ca5c80c186a31d9
+Records=2 packages=2
+driv 4.2.3.0 check
+PASS 100.101.104.28400 files=10 signature=Microsoft Windows Hardware Compatibility Publisher digest=1b9ddf796352144e733aac95929dce0effeecfae0dd13a49745f0ed2a8d35d3b
+PASS 100.103.104.30200 files=6 signature=Microsoft Windows Hardware Compatibility Publisher digest=e671acab5525ad5a1cf1c8b1bd2b93269eec800a3a3770ab0ca5c80c186a31d9
+Records=2 packages=2
+PackageStreams.ps1, local files
+PASS AMD knownLength=True bytes=1030816088 progress=6 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS AMD knownLength=False bytes=1030816088 progress=6 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS NVIDIA knownLength=True bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS NVIDIA knownLength=False bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS CopyBody bytes=4132842560 release=4.2.4.0 sha256=572DDF5E0BDB70EFA20BB5C7FD6C0145AEFFB478D0ADF80F15D28E0878B12896, no installer executed
+WPF cancellation before confirmation
+QueueEngine.cs SHA-256
+B278D445F66E1C2ACD95FC6E278722B37B97A4885DDB9376658E94EF726E6275
+Installation, confirmation and elevation were blocked. No user windows were shown.
+SynchronizationContext System.Windows.Threading.DispatcherSynchronizationContext
+Single and parallel waits: 48 cases, 720 passed 0 failed
+Including partially completed: 60 cases, 900 passed 0 failed
+Including a source failure before Cancel: 66 cases, 990 passed 0 failed
+Total: 70 cases, 1015 passed 0 failed, 36 late faults, max stop 30ms, forbidden 0, unobserved 0, worker on UI 0
+Release SHA-256
+deb3b6094025316420f3f7816ae0ab63039d1af6e881e032b5f1da65b69ce0ff  driv-4.2.4-Setup.exe
+572ddf5e0bdb70efa20bb5c7fd6c0145aeffb478d0adf80f15d28e0878b12896  driv.exe

@@ -30,10 +30,13 @@ try {
             'Program.cs' = [ordered]@{
                 'localQuery.Run(Inventory.Read,' = 'localQuery.Run(QueueFixtures.Inventory,'
                 'WindowsUpdates.Search(null)' = 'QueueFixtures.Windows()'
+                'TimeSpan.FromMinutes(20)' = 'QueueFixtures.UpdateLimit'
+                'try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }' = 'try { QueueFixtures.Link(url); }'
+                'Details.Package(Window, selected, false)' = 'QueueFixtures.Details(selected)'
             }
             'Vendors.cs' = [ordered]@{
-                'Collect(snapshot,false)' = 'QueueFixtures.Catalog(snapshot,false)'
-                'Collect(snapshot,true)' = 'QueueFixtures.Catalog(snapshot,true)'
+                'Collect(snapshot,component)' = 'QueueFixtures.Catalog(snapshot,component)'
+                'TimeSpan.FromMinutes(20)' = 'QueueFixtures.CatalogLimit'
             }
         }
         foreach ($file in $adapters.Keys) {

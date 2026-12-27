@@ -42,11 +42,20 @@ namespace DriverScope
     {
         public static ComputerSnapshot Read()
         {
+            var result = ReadPresent();
+            ReadComputer(result);
+            ReadDisconnected(result);
+            return result;
+        }
+
+        // Recovery rechecks the live binding several times. The model, RAM,
+        // operating system and historical device list cannot validate a binding.
+        internal static ComputerSnapshot ReadPresent()
+        {
             var result = new ComputerSnapshot {
                 Model = "Этот компьютер", OS = "Windows", Cpu = "",
                 Devices = new List<Device>(), Disconnected = new List<Device>()
             };
-            ReadComputer(result);
             var drivers = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
             ReadRows("SELECT DeviceID, DriverProviderName, DriverVersion, DriverDate, InfName, IsSigned " +
                      "FROM Win32_PnPSignedDriver", row =>
@@ -88,7 +97,6 @@ namespace DriverScope
             if (result.Devices.Count == 0)
                 throw new InvalidOperationException("Windows не вернула список устройств.");
             result.Devices.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
-            ReadDisconnected(result);
             return result;
         }
 

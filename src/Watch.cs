@@ -62,20 +62,24 @@ namespace DriverScope
     {
         readonly object gate=new object();
         Task<T> running;
-        internal async Task<T> Run(Func<T> query, TimeSpan timeout, string name)
+        internal async Task<T> Run(Func<T> query, TimeSpan timeout, string name,
+            CancellationToken cancel=default(CancellationToken))
         {
+            cancel.ThrowIfCancellationRequested();
             Task<T> work;
             lock (gate)
             {
                 if (running!=null && !running.IsCompleted)
                     throw new InvalidOperationException(name+" ещё не завершён. Повторите проверку позже.");
-                work=running=Task.Run(query);
+                work=running=Task.Run(query,cancel);
             }
             ObserveCompletion(work);
-            using (var limit=new CancellationTokenSource())
+            using (var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
                 var delay=Task.Delay(timeout,limit.Token);
-                if (await Task.WhenAny(work,delay)!=work)
+                var finished=await Task.WhenAny(work,delay).ConfigureAwait(false);
+                cancel.ThrowIfCancellationRequested();
+                if (finished!=work)
                     throw new TimeoutException(name+" не завершён за отведённое время. Повторите проверку позже.");
                 limit.Cancel();
                 return await work;
@@ -373,7 +377,8 @@ namespace DriverScope
         {
             if (watch==null || quitting) return;
             watch.Complete(DateTime.UtcNow,success);
-            UpdateWatchText(DateTime.Now.ToString("HH:mm")+(success ? " · Проверено" : " · Повтор через 30 минут"));
+            string result=!success ? "Повтор через 30 минут" : CatalogUnavailable ? "Проверено частично" : "Проверено";
+            UpdateWatchText(DateTime.Now.ToString("HH:mm")+" · "+result);
             if (pc==null) return;
             var results=BatchEntry.Plan(pc,offers,vendors);
             int fresh=watch.Record(results);

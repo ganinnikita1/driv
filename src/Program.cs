@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.2.3.0")]
-[assembly: AssemblyFileVersion("4.2.3.0")]
+[assembly: AssemblyVersion("4.2.4.0")]
+[assembly: AssemblyFileVersion("4.2.4.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope
@@ -88,7 +88,7 @@ namespace DriverScope
         ComputerSnapshot pc;
         List<DeviceRow> rows = new List<DeviceRow>();
         List<Review> offers = new List<Review>();
-        bool online, busy, installing;
+        bool online, busy, installing, searchFailed;
         string searchMessage = "Запустите поиск, чтобы проверить драйверы через Центр обновления Windows.";
         string category, supportUrl;
         int filter;
@@ -155,7 +155,8 @@ namespace DriverScope
             Get<ItemsControl>("Cards").AddHandler(Button.ClickEvent, new RoutedEventHandler((s,e) =>
             {
                 var button = e.OriginalSource as Button;
-                if (button != null && button.Tag is Review) ShowOffer((Review)button.Tag);
+                if (button != null && button.IsEnabled && button.IsVisible && button.Tag is Review)
+                    ShowOffer((Review)button.Tag);
             }));
             Window.PreviewKeyDown += (s,e) =>
             {
@@ -272,14 +273,12 @@ namespace DriverScope
                     Get<RadioButton>("UpdatesTab").Tag = "–";
                     Get<RadioButton>("DevicesTab").Tag = "–";
                 }
+                searchFailed = true;
                 searchMessage = ex.Message;
-                Text("UpdateInfo").Text = searchMessage;
-                Get<RadioButton>("UpdatesTab").Tag = "!";
                 bool partial = current != null && HasInstallableVendors();
                 if (current == null) PrepareCatalogs(false);
                 else if (!automatic) Get<RadioButton>(partial ? "VendorsTab" : "UpdatesTab").IsChecked = true;
-                SetBusy(false, current == null ? "Не удалось прочитать список устройств" : "Windows Update не завершил поиск",
-                    ex.Message.Length < 145 ? ex.Message : "Подробности на вкладке «Обновления». Данные производителей доступны отдельно.");
+                UpdateStatus();
                 if (network) WatchCompleted(false,automatic);
                 if (openPlan && partial && Window.IsVisible) PlanUpdates(null);
                 return;
@@ -292,6 +291,7 @@ namespace DriverScope
         public void Display(ComputerSnapshot snapshot, List<DriverOffer> found)
         {
             pc = snapshot;
+            searchFailed = false;
             online = found != null;
             if (online) scanned = DateTime.Now;
             offers = (found ?? new List<DriverOffer>()).Select(o => new Review(pc, o))
@@ -321,7 +321,15 @@ namespace DriverScope
 
         void UpdateStatus()
         {
-            if (!online)
+            // Returning from a canceled operation does not turn a failed search into a fresh dashboard.
+            if (searchFailed)
+            {
+                Text("UpdateInfo").Text = searchMessage;
+                Get<RadioButton>("UpdatesTab").Tag = "!";
+                SetBusy(false, pc == null ? "Не удалось прочитать список устройств" : "Windows Update не завершил поиск",
+                    searchMessage.Length < 145 ? searchMessage : "Подробности на вкладке «Обновления».");
+            }
+            else if (!online)
             {
                 searchMessage = "Запустите поиск, чтобы проверить драйверы через Центр обновления Windows.";
                 Text("UpdateInfo").Text = searchMessage;
@@ -332,10 +340,12 @@ namespace DriverScope
             {
                 int count = offers.Count(p => p.Allowed);
                 string title = count == 0 ? "Проверка завершена" : "Доступно через Windows Update  ·  " + count;
+                if (CatalogUnavailable) title = "Проверка завершена частично";
                 string detail = offers.Count == 0 ? "Windows Update не предложил обновлений."
                     : offers.All(p => p.Offline) ? "Найдены пакеты только для отключённых устройств."
                     : "Найдено пакетов в Windows Update — " + offers.Count + ".";
-                if (vendors.Count > 0) detail = "К установке из Windows Update — " + count + "    ·    В каталогах — " + PackageCount;
+                if (vendors.Count > 0) detail = "К установке из Windows Update — " + count + "    ·    " +
+                    (CatalogUnavailable ? "Не все каталоги доступны" : "В каталогах — " + PackageCount);
                 SetBusy(false, title, scanned.ToString("HH:mm") + "    ·    " + detail);
             }
         }

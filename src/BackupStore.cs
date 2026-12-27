@@ -51,6 +51,8 @@ namespace DriverScope
 
         static string Packages { get { return Path.Combine(Root, "Packages"); } }
         static readonly StringComparer IgnoreCase = StringComparer.OrdinalIgnoreCase;
+        // The compiler removes these calls entirely outside the storage test host.
+        static partial void Checkpoint(string phase);
 
         [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
         static extern bool SetupGetInfDriverStoreLocationW(string file, IntPtr altPlatform, IntPtr locale,
@@ -164,6 +166,7 @@ namespace DriverScope
             try
             {
                 CheckChain(stage);
+                Checkpoint("staging");
                 foreach (string path in Files(source))
                 {
                     string target = Path.Combine(stage, path.Substring(source.Length + 1));
@@ -173,11 +176,14 @@ namespace DriverScope
                     {
                         input.CopyTo(output);
                         output.Flush(true);
+                        Checkpoint("copied");
                     }
                 }
+                RequireInf(stage, record.OriginalInf);
                 if (Fingerprint(stage) != record.Digest)
                     throw new InvalidDataException("Не удалось подтвердить целостность скопированного пакета.");
                 Directory.Move(stage, record.Folder);
+                Checkpoint("package");
             }
             finally
             {
@@ -198,7 +204,20 @@ namespace DriverScope
             return Path.Combine(Root, key + ".xml");
         }
 
-        static void Write(BackupRecord r)
+        // Validate the serialized size, including XML escapes, with the same reader
+        // that will open the backup. Do this before creating any package or manifest.
+        static byte[] EncodeManifest(BackupRecord r)
+        {
+            using (var buffer = new MemoryStream())
+            {
+                WriteManifest(buffer, r);
+                buffer.Position = 0;
+                ReadManifest(buffer, r.Key);
+                return buffer.ToArray();
+            }
+        }
+
+        static void Write(BackupRecord r, byte[] manifest)
         {
             string target = ManifestPath(r.Key);
             string temp = target + ".tmp";
@@ -208,11 +227,13 @@ namespace DriverScope
                 using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     staged = true;
-                    WriteManifest(output, r);
+                    output.Write(manifest, 0, manifest.Length);
                     output.Flush(true);
+                    Checkpoint("temporary");
                 }
                 File.Move(temp, target);
                 staged = false;
+                Checkpoint("committed");
             }
             finally
             {
@@ -260,6 +281,9 @@ namespace DriverScope
             var xml = doc.DocumentElement;
             DateTime created;
             if (xml == null || xml.Name != "DriverScopeBackup" || xml.GetAttribute("format") != "1" ||
+                xml.NamespaceURI.Length != 0 || xml.HasChildNodes ||
+                !xml.HasAttribute("name") || !xml.HasAttribute("provider") ||
+                !xml.HasAttribute("version") || !xml.HasAttribute("date") ||
                 xml.GetAttribute("key") != key || String.IsNullOrWhiteSpace(xml.GetAttribute("device")) ||
                 !Regex.IsMatch(xml.GetAttribute("sha256"), @"\A[a-f0-9]{64}\z") ||
                 !DateTime.TryParseExact(xml.GetAttribute("created"), "o", CultureInfo.InvariantCulture,
@@ -300,12 +324,18 @@ namespace DriverScope
                 a.Version == b.Version && a.Date == b.Date && a.Provider == b.Provider;
         }
 
+        static string RequireInf(string folder, string name)
+        {
+            string inf = Path.Combine(folder, name);
+            CheckChain(inf);
+            if ((NoLink(inf) & FileAttributes.Directory) != 0 || new FileInfo(inf).Length == 0)
+                throw new InvalidDataException("В пакете отсутствует ожидаемый файл INF или он пуст.");
+            return inf;
+        }
+
         static string CheckPackage(BackupRecord r)
         {
-            string inf = Path.Combine(r.Folder, r.OriginalInf);
-            CheckChain(inf);
-            if ((NoLink(inf) & FileAttributes.Directory) != 0)
-                throw new InvalidDataException("Пакет резервной копии не содержит ожидаемый файл INF.");
+            string inf = RequireInf(r.Folder, r.OriginalInf);
             if (Fingerprint(r.Folder) != r.Digest)
                 throw new InvalidDataException("Пакет резервной копии изменён или повреждён. Проверка SHA-256 не пройдена.");
             return inf;
@@ -344,16 +374,26 @@ namespace DriverScope
                         Version = device.Version ?? "", Date = device.Date ?? "", Inf = device.Inf,
                         OriginalInf = Path.GetFileName(inf), Digest = Fingerprint(folder)
                     };
-                    EnsureDirectory(Packages);
-                    if (Directory.Exists(record.Folder)) CheckPackage(record);
-                    else CopyPackage(folder, record);
-                    var existing = ReadAll().FirstOrDefault(old => Same(record, old));
-                    if (existing != null) return existing;
-                    Write(record);
-                    return Read(record.Key);
+                    return Publish(folder, record);
                 }
                 finally { gate.ReleaseMutex(); }
             }
+        }
+
+        static BackupRecord Publish(string folder, BackupRecord record)
+        {
+            var manifest = EncodeManifest(record);
+            EnsureDirectory(Packages);
+            if (Directory.Exists(record.Folder)) CheckPackage(record);
+            else
+            {
+                RequireInf(folder, record.OriginalInf);
+                CopyPackage(folder, record);
+            }
+            var existing = ReadAll().FirstOrDefault(old => Same(record, old));
+            if (existing != null) return existing;
+            Write(record, manifest);
+            return Read(record.Key);
         }
     }
 }

@@ -61,9 +61,24 @@ namespace DriverScope
             SaveBeforeChange(devices, status, BackupStore.Save, BackupStore.Verify);
         }
 
-        static Device Find(string token)
+        // The guest and desktop both enter through RunCore. The in-memory tests
+        // provide all operations explicitly, with no native fallback.
+        internal sealed class Services
         {
-            var device = Inventory.Read().Devices.SingleOrDefault(d => Token(d) == token);
+            public Func<ComputerSnapshot> Read;
+            public Func<Device,BackupRecord> Save;
+            public Func<BackupRecord,string> Verify;
+            public Func<string,BackupRecord> Lookup;
+            public Func<string,string,string> Published;
+            public Func<string,bool> LocalFile;
+            public Func<string,byte[]> Hash;
+            public Func<string,string> Signer, Stage;
+            public Func<string,IDriverTarget> Open;
+        }
+
+        static Device Find(string token, Services services)
+        {
+            var device = services.Read().Devices.SingleOrDefault(d => Token(d) == token);
             if (device == null) throw new InvalidOperationException("Устройство больше не подключено. Обновите список.");
             if (Firmware(device)) throw new InvalidOperationException("Восстановление прошивки через пакет драйвера недоступно.");
             return device;
@@ -71,19 +86,38 @@ namespace DriverScope
 
         internal static bool SameBinding(Device before, Device now)
         {
-            return before.ErrorCode == now.ErrorCode
+            // WMI can keep the old version and INF after an active binding is lost.
+            return before!=null && now!=null && !String.IsNullOrWhiteSpace(before.Id)
+                && before.ErrorCode == now.ErrorCode && before.ActiveBinding==now.ActiveBinding && before.Signed==now.Signed
                 && String.Equals(before.Id,now.Id,StringComparison.OrdinalIgnoreCase)
                 && String.Equals(before.ClassName,now.ClassName,StringComparison.OrdinalIgnoreCase)
                 && String.Equals(before.Provider,now.Provider,StringComparison.OrdinalIgnoreCase)
                 && String.Equals(before.Inf,now.Inf,StringComparison.OrdinalIgnoreCase)
                 && before.Version == now.Version && before.Date == now.Date
+                && SameIds(before.HardwareIds,now.HardwareIds) && SameIds(before.CompatibleIds,now.CompatibleIds)
                 && (before.HasDriver || before.ErrorCode == 28);
         }
 
-        static void CheckCurrent(Device d, string token)
+        static bool SameIds(string[] before,string[] now)
         {
-            if (!SameBinding(d,Find(token)))
+            if (before==null || now==null) return before==now;
+            return new HashSet<string>(before,StringComparer.OrdinalIgnoreCase).SetEquals(now);
+        }
+
+        static void CheckCurrent(Device d, string token, Services services)
+        {
+            if (!SameBinding(d,Find(token,services)))
                 throw new InvalidOperationException("Состояние устройства или установленный драйвер изменились. Повторите проверку.");
+        }
+
+        static void SaveCurrent(Device d,string token,Action<string> status,Services services)
+        {
+            // Confirmation may have been open for minutes. Re-read just before
+            // exporting so a replacement is never backed up under the old identity.
+            SaveBeforeChange(new[]{d},status,current=>{
+                CheckCurrent(current,token,services);
+                return services.Save(current);
+            },services.Verify);
         }
 
         internal static bool OlderOrSame(Device d, string version, string date)
@@ -118,17 +152,34 @@ namespace DriverScope
             using (var identity = WindowsIdentity.GetCurrent())
                 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
                     throw new InvalidOperationException("Для изменения драйвера требуются права администратора.");
+            return Execute(args,handle,status,pickInf,confirm,new Services {
+                Read=Inventory.ReadPresent, Save=BackupStore.Save, Verify=BackupStore.Verify,
+                Lookup=key=>BackupStore.ReadAll().SingleOrDefault(r=>r.Key==key),
+                Published=DeviceDriver.Published, Hash=DeviceDriver.Hash, Signer=DeviceDriver.VerifySignature,
+                Stage=DeviceDriver.Stage, Open=id=>new DeviceDriver(id),
+                LocalFile=path=>File.Exists(path) && new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Network
+            });
+        }
+
+        internal static bool Execute(string[] args, IntPtr handle, Action<string> status,
+            Func<Device,string> pickInf, Func<string,string,bool> confirm, Services services)
+        {
             status("Проверяем устройство и текущий драйвер…");
-            var d = Find(args[1]);
+            var d = Find(args[1],services);
             string prompt = d.Name + "\nСейчас установлено — " + Review.Show(d.Version) + "   ·   " + Review.Show(d.Date);
             prompt += d.ErrorCode == 28 && !d.HasDriver ? "\nДрайвера для резервной копии пока нет." : "\nСначала будет сохранена и проверена копия текущего пакета.";
             if (args[0] == "--rollback")
             {
+                if (!d.HasDriver)
+                    throw new InvalidOperationException("На устройстве нет установленного драйвера для отката.");
                 if (!confirm("Откат средствами Windows",prompt + "\n\nWindows попробует вернуть предыдущий драйвер этого устройства. Если Windows не сохранила версию, используйте раздел «Резервные копии».")) throw new OperationCanceledException();
-                Protect(new[]{d},status);
-                CheckCurrent(d,args[1]);
+                SaveCurrent(d,args[1],status,services);
                 status("Просим Windows вернуть предыдущий драйвер…");
-                using (var target = new DeviceDriver(d.Id)) return target.Rollback(handle);
+                using (var target = services.Open(d.Id))
+                {
+                    CheckCurrent(d,args[1],services);
+                    return target.Rollback(handle);
+                }
             }
 
             BackupRecord record = null;
@@ -137,61 +188,70 @@ namespace DriverScope
             if (restoring)
             {
                 status("Проверяем целостность выбранной копии…");
-                record = BackupStore.ReadAll().SingleOrDefault(r => r.Key == args[2]);
+                record = services.Lookup(args[2]);
                 if (record == null) throw new InvalidOperationException("Копия не найдена в этом профиле. Запустите восстановление в той же учётной записи Windows.");
                 if (!String.Equals(record.DeviceId,d.Id,StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Копия относится к другому экземпляру устройства.");
-                source = BackupStore.Verify(record);
-                published = DeviceDriver.Published(record.Inf,source);
+                source = services.Verify(record);
+                published = services.Published(record.Inf,source);
             }
             else
             {
                 source = pickInf(d);
                 if (source == null) throw new OperationCanceledException();
                 if (source.StartsWith(@"\\") || !source.EndsWith(".inf",StringComparison.OrdinalIgnoreCase)
-                    || !File.Exists(source) || new DriveInfo(Path.GetPathRoot(source)).DriveType == DriveType.Network)
+                    || !services.LocalFile(source))
                     throw new InvalidOperationException("Выберите локальный файл INF из распакованного пакета.");
             }
             status("Проверяем подпись и совместимость с устройством…");
             string verified = published ?? source;
             // Different signed packages can share the signer, version and date.
-            byte[] approvedInf = DeviceDriver.Hash(verified);
-            string signer = DeviceDriver.VerifySignature(verified);
-            string version, date, provider;
-            using (var preview = new DeviceDriver(d.Id))
+            byte[] approvedInf = services.Hash(verified);
+            string signer = services.Signer(verified);
+            string version, date, provider, description;
+            using (var preview = services.Open(d.Id))
             {
                 preview.Select(verified);
-                version = preview.Version; date = preview.Date; provider = preview.Provider;
-                if (restoring && (record.Version != version || (record.Date != "" && date != "" && record.Date != date)))
+                version = preview.Version; date = preview.Date; provider = preview.Provider; description=preview.Description;
+                Version parsed;
+                if (!BatchEntry.DriverVersion(version,out parsed))
+                    throw new InvalidOperationException("В INF нет полной версии драйвера. Восстановление этого пакета не подтверждено.");
+                if (restoring && (record.Version != version || (!String.IsNullOrEmpty(record.Date) && record.Date != date)))
                     throw new InvalidOperationException("Версия или дата внутри пакета не совпадает с записью о резервной копии.");
                 if (!restoring && OlderOrSame(d, version, date))
                     throw new InvalidOperationException("У выбранного драйвера более ранняя дата или версия не выше установленной. Для отката используйте резервные копии.");
                 if (restoring && d.Version == version && d.Date == date &&
                     String.Equals(d.Inf,record.Inf,StringComparison.OrdinalIgnoreCase) && published != null)
                     throw new InvalidOperationException("Этот драйвер уже установлен.");
-                prompt += "\n\nВыбранный драйвер — " + preview.Description + "\n" + provider + "   ·   " + version + "   ·   " + date
+                prompt += "\n\nВыбранный драйвер — " + description + "\n" + provider + "   ·   " + version + "   ·   " + date
                     + "\nПодпись — " + signer + "\nФайл — " + Path.GetFileName(source);
             }
+            CheckCurrent(d,args[1],services);
             if (!confirm(restoring ? "Восстановить из копии" : "Установить из INF",prompt)) throw new OperationCanceledException();
-            Protect(new[]{d},status);
-            CheckCurrent(d,args[1]);
-            if (restoring) BackupStore.Verify(record);
+            SaveCurrent(d,args[1],status,services);
             status("Подготавливаем проверенный пакет в Windows…");
-            if (!approvedInf.SequenceEqual(DeviceDriver.Hash(verified)))
+            if (restoring) services.Verify(record);
+            CheckCurrent(d,args[1],services);
+            if (!approvedInf.SequenceEqual(services.Hash(verified)))
                 throw new InvalidOperationException("После проверки файл INF изменился. Установка остановлена.");
-            string inf = published ?? DeviceDriver.Stage(source);
-            if (published == null && !approvedInf.SequenceEqual(DeviceDriver.Hash(inf)))
+            if (published==null && services.Signer(source)!=signer)
+                throw new InvalidOperationException("Подпись пакета изменилась.");
+            string inf = published ?? services.Stage(source);
+            if (published == null && !approvedInf.SequenceEqual(services.Hash(inf)))
                 throw new InvalidOperationException("INF в хранилище не совпадает с подтверждённым файлом. Установка остановлена.");
-            if (DeviceDriver.VerifySignature(inf) != signer) throw new InvalidOperationException("Подпись пакета изменилась.");
+            if (services.Signer(inf) != signer) throw new InvalidOperationException("Подпись пакета изменилась.");
             // Staging publishes a candidate. Check the original active binding again
             // before opening the installation handle in case another installer ran.
-            CheckCurrent(d,args[1]);
-            using (var target = new DeviceDriver(d.Id))
+            CheckCurrent(d,args[1],services);
+            using (var target = services.Open(d.Id))
             {
                 target.Select(inf);
-                if (target.Version != version || target.Date != date || target.Provider != provider)
-                    throw new InvalidOperationException("После проверки пакет изменился. Установка остановлена.");
                 status("Устанавливаем выбранный драйвер…");
+                CheckCurrent(d,args[1],services);
+                if (target.Version != version || target.Date != date || target.Provider != provider ||
+                    target.Description!=description || !approvedInf.SequenceEqual(services.Hash(inf)) ||
+                    services.Signer(inf)!=signer)
+                    throw new InvalidOperationException("После проверки пакет изменился. Установка остановлена.");
                 return target.Install(handle);
             }
         }

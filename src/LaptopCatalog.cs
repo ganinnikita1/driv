@@ -64,7 +64,7 @@ namespace DriverScope
         static byte[] Fetch(string address)
         {
             var request = CatalogData.Request(address);
-            request.UserAgent = "driv/4.2.3";
+            request.UserAgent = "driv/4.2.4";
             request.AllowAutoRedirect = false;
             request.Timeout = request.ReadWriteTimeout = 15000;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -168,6 +168,17 @@ namespace DriverScope
             return null;
         }
 
+        // A nested product or package must not supply a sibling's device, OS or file.
+        static IEnumerable<XmlElement> OwnEntries(XmlElement owner, string tag)
+        {
+            foreach (XmlElement entry in owner.GetElementsByTagName(tag))
+            {
+                var parent=entry.ParentNode;
+                while (parent!=null && parent.LocalName!=owner.LocalName) parent=parent.ParentNode;
+                if (parent==owner) yield return entry;
+            }
+        }
+
         internal static VendorResult Dell(XmlDocument doc, string model, string windows, string arch)
         {
             string key = Normal(Regex.Replace(model, @"^Dell(?:\s+Inc\.?)?\s+", "", RegexOptions.IgnoreCase));
@@ -175,9 +186,9 @@ namespace DriverScope
             foreach (XmlElement p in doc.GetElementsByTagName("DriverPackage"))
             {
                 if (p.GetAttribute("type") != "win" || !Regex.IsMatch(p.GetAttribute("releaseID"), @"\A[A-Z0-9]{5}\z")) continue;
-                if (!p.GetElementsByTagName("OperatingSystem").OfType<XmlElement>().Any(e =>
+                if (!OwnEntries(p,"OperatingSystem").Any(e =>
                     e.GetAttribute("osCode") == "Windows" + windows && e.GetAttribute("osArch") == arch)) continue;
-                if (!p.GetElementsByTagName("Model").OfType<XmlElement>().Any(m =>
+                if (!OwnEntries(p,"Model").Any(m =>
                     Normal(m.GetAttribute("name")) == key || Normal(m.GetAttribute("name")) == "DELL" + key)) continue;
                 selections.Add(p);
             }
@@ -189,15 +200,16 @@ namespace DriverScope
                 "https://www.dell.com/support/home/en-us/drivers/driversdetails?driverid=" + code, newest.GetAttribute("dateTime"),
                 "Windows " + windows, arch);
             // DriverPackMetadataInfo has its own hash for a different file.
-            var hash = newest.SelectSingleNode("./*[local-name()='Cryptography']/*[local-name()='Hash' and @algorithm='SHA256']");
+            var hashes = newest.SelectNodes("./*[local-name()='Cryptography']/*[local-name()='Hash' and @algorithm='SHA256']")
+                .OfType<XmlElement>().Select(h=>h.InnerText).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
             string path = newest.GetAttribute("path");
-            if (newest.GetAttribute("format") == "exe" && hash != null &&
-                Regex.IsMatch(hash.InnerText, @"\A[A-Fa-f0-9]{64}\z") &&
+            if (newest.GetAttribute("format") == "exe" && hashes.Length == 1 &&
+                Regex.IsMatch(hashes[0], @"\A[A-Fa-f0-9]{64}\z") &&
                 Regex.IsMatch(path, @"\AFOLDER[0-9]+[A-Za-z]?/[0-9]+/[a-zA-Z0-9_.-]+\.exe\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) &&
-                Path.GetFileName(path).IndexOf(code, StringComparison.OrdinalIgnoreCase) >= 0)
+                Regex.IsMatch(Path.GetFileName(path),@"(?<![A-Z0-9])"+code+@"(?![A-Z0-9])",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             {
                 result.DownloadUrl = "https://downloads.dell.com/" + path;
-                result.SHA256 = hash.InnerText;
+                result.SHA256 = hashes[0];
             }
             return result;
         }
@@ -216,9 +228,9 @@ namespace DriverScope
                 string title = node.GetAttribute("name").Trim();
                 string shortName = Regex.Replace(title, @" Type(?: [A-Za-z0-9]{4})+$", "", RegexOptions.IgnoreCase);
                 if (Normal(title) != Normal(model) && Normal(shortName) != Normal(model) &&
-                    (type == "" || !node.GetElementsByTagName("Type").OfType<XmlElement>().Any(t => t.InnerText == type))) continue;
+                    (type == "" || !OwnEntries(node,"Type").Any(t => t.InnerText == type))) continue;
                 matchedNames.Add(Normal(title));
-                foreach (XmlElement file in node.GetElementsByTagName("SCCM"))
+                foreach (XmlElement file in OwnEntries(node,"SCCM"))
                 {
                     if (file.GetAttribute("os") != "win" + windows) continue;
                     if (file.GetAttribute("version") != release && file.GetAttribute("version") != "*") continue;
@@ -248,8 +260,9 @@ namespace DriverScope
             var table = doc.SelectSingleNode("//div[@id='tableDiv']/table");
             if (table == null) throw new InvalidDataException();
             var headers = table.SelectNodes(".//tr[1]/th").OfType<XmlElement>().ToList();
-            int column = headers.FindIndex(h => h.InnerText.Trim() == "Windows " + windows + " 64-bit, " + release);
-            if (column <= 0) return null;
+            string platform = "Windows " + windows + " 64-bit, " + release;
+            int column = headers.FindIndex(h => h.InnerText.Trim() == platform);
+            if (column <= 0 || headers.FindLastIndex(h=>h.InnerText.Trim()==platform)!=column) return null;
             VendorResult newest = null;
             DateTime latest = DateTime.MinValue;
             Version bestVersion = null;

@@ -29,7 +29,7 @@ namespace DriverScope
             if (single!=null && options.Count==0) return;
             List<BatchEntry> selection;
             choosingUpdates=true;
-            try { selection=QueueView.Choose(Window,options,false,single==null && !online); }
+            try { selection=QueueView.Choose(Window,options,false,single==null && !online,single==null && CatalogUnavailable); }
             finally { choosingUpdates=false; }
             if (selection!=null && BatchEntry.Consistent(selection))
                 RunElevated("--batch " + String.Join(" ",selection.Select(e=>e.Id)));
@@ -125,7 +125,7 @@ namespace DriverScope
             return "    ·    ≈ "+Review.Size(total)+(unknown?" + неизвестный размер":"");
         }
 
-        public static List<BatchEntry> Choose(Window owner, List<BatchEntry> list,bool elevated,bool partial=false)
+        public static List<BatchEntry> Choose(Window owner, List<BatchEntry> list,bool elevated,bool partial=false,bool catalogMissing=false)
         {
             var w=Dialog(owner,elevated ? "Подтверждение установки" : "Обновление драйверов",798,685);
             if (list.Count==0 && !elevated)
@@ -133,7 +133,7 @@ namespace DriverScope
                 w.MinWidth=460;
                 w.MinHeight=220;
                 w.Width=536;
-                w.Height=partial?285:236;
+                w.Height=(partial || catalogMissing)?285:236;
             }
             var frame=new DockPanel();
             w.Content=new Border {Background=Ink("Page"),Padding=new Thickness(24,18,24,18),Child=frame};
@@ -142,6 +142,7 @@ namespace DriverScope
             bool available=list.Any(e=>e.Available);
             top.Children.Add(Label(elevated ? "Подтвердите установку" : available ? "Выберите обновления" : "Нет пакетов для автоматической установки",22,true));
             if (partial) top.Children.Add(Label("Windows Update не завершил поиск. Показаны только предложения производителей.",14,true));
+            if (catalogMissing) top.Children.Add(Label("Не все каталоги производителей доступны. Повторите поиск позже.",14,true));
             if (available) top.Children.Add(Label(elevated ? "Сохраните работу и подключите питание. Пакеты будут установлены по очереди. При ошибке или запросе перезагрузки очередь остановится." :
                 "Для каждого устройства можно выбрать один пакет. Необязательные обновления Windows по умолчанию исключены. Установщик производителя может открыть свой мастер.",14,false,"Sub"));
             var bottom=new StackPanel{Margin=new Thickness(0,12,0,0)};
@@ -327,7 +328,7 @@ namespace DriverScope
             bool approved=false;
             try
             {
-                var fresh=await Task.Run(()=>engine.Resolve(ids));
+                var fresh=await engine.Resolve(ids);
                 foreach(var entry in fresh)entry.Selected=true;
                 cancellation.Token.ThrowIfCancellationRequested();
                 if (Choose(window,fresh,true)==null)
