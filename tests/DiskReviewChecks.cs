@@ -85,6 +85,16 @@ namespace DriverScope
             bin.Count=-1;
             Check(!DiskReview.RecycleResult(0,bin).Available,"invalid count");
             Check(DiskReview.RecycleResult(0,new DiskReview.RecycleInfo()).Available,"empty bin is a valid result");
+            int calls=0;
+            Func<string,int> clear=path=>{++calls;return 0;};
+            foreach(var bad in new[]{null,"","C:","C:/",@"C:\Users",@"\\server\share",@"1:\",@"*:\",@"C:\\",@"C:\."})
+                Check(DiskReview.EmptyChecked(bad,_=>ok,clear).Contains("пропущена") && calls==0,"never clear an invalid drive");
+            var empty=new DiskCategory{Available=true};
+            Check(DiskReview.EmptyChecked(@"C:\",_=>empty,clear).Contains("уже пуста") && calls==0,"empty bin");
+            Check(DiskReview.EmptyChecked(@"C:\",_=>failed,clear).Contains("недоступна") && calls==0,"inaccessible bin");
+            Check(DiskReview.EmptyChecked(@"C:\",_=>ok,_=>-1).Contains("не смогла"),"shell failure");
+            Check(DiskReview.EmptyChecked(@"C:\",_=>ok,clear).Contains("остались") && calls==1,"check residual files");
+            Check(DiskReview.EmptyChecked(@"D:\",p=>calls==1?ok:empty,p=>{++calls;return p==@"D:\"?0:-1;})=="Корзина очищена." && calls==2,"exact one-drive cleanup");
             return passed;
         }
     }

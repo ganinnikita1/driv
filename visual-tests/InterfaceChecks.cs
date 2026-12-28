@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -11,6 +12,49 @@ using System.Windows.Threading;
 
 namespace DriverScope
 {
+    // Both setup test hosts use synthetic records. No PIDs come from the computer.
+    internal static class MaintenanceSamples
+    {
+        internal static DiskCategory[] Disk()
+        {
+            var items=DiskReview.Preview().Concat(new[]{DiskCleanup.ShaderPreview()}).ToArray();
+            for(int i=0;i<items.Length;i++)
+            {
+                items[i].Available=true;
+                items[i].Count=6+i;
+                items[i].Bytes=(i+1)*32L*1024*1024;
+            }
+            return items;
+        }
+
+        internal static ProcessSnapshot Memory()
+        {
+            const long mb=1024L*1024;
+            return new ProcessSnapshot {Total=16*1024*mb,Available=5632*mb,Items=new List<ProcessEntry>{
+                new ProcessEntry {Name="Редактор",Pid=9201,Started=1001,Bytes=896*mb,CanTrim=true,CanClose=true},
+                new ProcessEntry {Name="Браузер",Pid=9202,Started=1002,Bytes=478*mb,CanTrim=true,CanClose=true,Hung=true},
+                new ProcessEntry {Name="Проводник",Pid=9203,Started=1003,Bytes=189*mb,Reason="Системный процесс"},
+                new ProcessEntry {Name="Заметки",Pid=9204,Started=1004,Bytes=57*mb,CanTrim=true,Reason="Нет окна"}
+            }};
+        }
+
+        internal static CheckBox Toggle(Window window,string id)
+        {
+            var stack=(Panel)window.FindName("DiskRows");
+            return Descendants(stack).OfType<CheckBox>().Single(b=>AutomationProperties.GetAutomationId(b)==id);
+        }
+
+        static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            {
+                var child=VisualTreeHelper.GetChild(root,i);
+                yield return child;
+                foreach(var item in Descendants(child))yield return item;
+            }
+        }
+    }
+
     // Tests use sample data only. No driver service, system inventory or network.
     internal static class InterfaceChecks
     {
@@ -234,6 +278,8 @@ namespace DriverScope
             Appearance.Choose("Dark");
             var installs=new List<string>();
             int shells=0,activations=0,scans=0,reads=0,confirmations=0;
+            int memoryReads=0,prompts=0,bin=0,trims=0,closes=0;
+            var cleaned=new List<int>();
             var actions=new SetupServices {
                 HasManager=()=>true, Elevated=()=>false,
                 Installed=app=>Task.FromResult(app.Id=="chrome"),
@@ -251,14 +297,25 @@ namespace DriverScope
                 Confirm=(w,text)=>{++confirmations;return false;},
                 Scan=()=>{
                     ++scans;
-                    var items=DiskReview.Preview();
-                    for(int i=0;i<items.Length;i++){
-                        items[i].Available=true;items[i].Count=6+i;items[i].Bytes=(i+1)*32*1024*1024;
-                    }
+                    var items=MaintenanceSamples.Disk();
                     if(scans==2) {items[2].Available=false;items[2].Partial=true;}
                     if(scans==3) throw new IOException();
                     return Task.FromResult(items);
-                }
+                },
+                Clean=(temp,thumbs,shaders)=>{
+                    cleaned.Add((temp?1:0)|(thumbs?2:0)|(shaders?4:0));
+                    return Task.FromResult(new DiskCleanResult {Count=6,Bytes=19*1024*1024});
+                },
+                EmptyBin=()=>{++bin;return Task.FromResult("Корзина очищена");},
+                ConfirmMaintenance=(w,text)=>{++prompts;return false;},
+                Processes=()=>{++memoryReads;return Task.FromResult(MaintenanceSamples.Memory());},
+                Trim=p=>{
+                    ++trims;
+                    return Task.FromResult(new ProcessOutcome {Success=true,Before=p.Bytes,After=p.Bytes/2,
+                        Message="Рабочий набор "+p.Name+" — "+Review.Size(p.Bytes)+" → "+Review.Size(p.Bytes/2)+
+                            ". При обращении к данным Windows снова загрузит страницы в память."});
+                },
+                CloseProcess=p=>{++closes;return Task.FromResult(new ProcessOutcome {Success=true,Message="Закрыто"});}
             };
             var window=OpenSetup(owner,true,actions);
             Func<string,Button> button=id=>(Button)window.FindName(id);
@@ -293,13 +350,69 @@ namespace DriverScope
             page("DiskPage");
             var summary=(TextBlock)window.FindName("DiskSummary");
             Check(scans==0 && button("AnalyzeDisk").IsVisible && !install.IsVisible,"user starts analysis");
+            Func<string,CheckBox> toggle=id=>MaintenanceSamples.Toggle(window,id);
+            Check(button("CleanDisk").IsEnabled && toggle("CleanTemp").IsChecked==true &&
+                toggle("CleanThumbs").IsChecked==true && toggle("CleanShaders").IsChecked==true &&
+                toggle("CleanBin").IsChecked==false && cleaned.Count==0 && bin==0,"safe defaults, no automatic cleanup");
+            click(button("CleanDisk"));
+            Check(cleaned.SequenceEqual(new[]{7}) && prompts==0 && scans==0 && bin==0,"one click without preview or bin");
+            Check(((TextBlock)window.FindName("DiskResult")).Text.Contains("19 МБ"),"show actual cleanup result");
             click(button("AnalyzeDisk"));
-            Check(scans==1 && summary.Text.Contains("192 МБ") && button("AnalyzeDisk").IsEnabled,"disk total");
+            Check(scans==1 && summary.Text.Contains("320 МБ") && button("AnalyzeDisk").IsEnabled,"disk total");
+            Check(button("CleanDisk").Content.ToString().Contains("224 МБ"),"estimate excludes unchecked bin");
             Render((FrameworkElement)window.Content,"setup-disk",window.Background);
+            toggle("CleanThumbs").IsChecked=false;
+            Check(button("CleanDisk").Content.ToString().Contains("160 МБ"),"recompute after excluding thumbnails");
+            toggle("CleanThumbs").IsChecked=true;
+            toggle("CleanBin").IsChecked=true;
+            Check(button("CleanDisk").Content.ToString().Contains("320 МБ"),"estimate with bin selected");
+            click(button("CleanDisk"));
+            Check(prompts==1 && bin==0 && cleaned.Count==1 && toggle("CleanBin").IsChecked==false &&
+                !button("CleanDisk").Content.ToString().Contains("320 МБ"),"decline bin, no cleanup");
             click(button("AnalyzeDisk"));
-            Check(summary.Text.Contains("96 МБ") && ((TextBlock)window.FindName("DiskHint")).Text.Contains("неполная"),"partial total");
+            Check(summary.Text.Contains("224 МБ") && ((TextBlock)window.FindName("DiskHint")).Text.Contains("неполная"),"partial total");
+            toggle("CleanBin").IsChecked=true;
+            Check(!button("CleanDisk").Content.ToString().Contains("МБ"),"no misleading exact sum for unknown selected size");
+            toggle("CleanBin").IsChecked=false;
             click(button("AnalyzeDisk"));
             Check(summary.Text.Contains("Не удалось") && button("AnalyzeDisk").IsEnabled,"allow retry");
+            Check(memoryReads==0 && trims==0 && closes==0,"no hidden memory actions");
+            page("MemoryPage");
+            var processes=(ListBox)window.FindName("ProcessList");
+            var filter=(TextBox)window.FindName("ProcessFilter");
+            var trim=button("TrimMemory");
+            var close=button("CloseProcess");
+            Check(memoryReads==1 && processes.Items.Count==4 && processes.SelectedItem==null &&
+                !trim.IsEnabled && !close.IsEnabled,"memory page starts without target");
+            Check(!String.IsNullOrWhiteSpace(((TextBlock)window.FindName("MemorySummary")).Text),"memory summary");
+            var usage=(ProgressBar)window.FindName("MemoryUsage");
+            Check(Math.Abs(usage.Value/usage.Maximum-0.65625)<0.01,"correct RAM usage from available bytes");
+            processes.SelectedIndex=1;
+            window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+            Check(trim.IsEnabled && close.IsEnabled,"allowed memory actions");
+            Render((FrameworkElement)window.Content,"setup-memory",window.Background);
+            click(close);
+            Check(prompts==2 && closes==0 && trims==0,"decline process close");
+            processes.SelectedIndex=2;
+            click(trim);click(close);
+            Check(!trim.IsEnabled && !close.IsEnabled && trims==0 && closes==0 && prompts==2,"protected row ignores input");
+            var onlyHung=(CheckBox)window.FindName("OnlyHung");
+            onlyHung.IsChecked=true;
+            Check(processes.Items.Count==1 && ((ProcessEntry)processes.Items[0]).Hung,"only unresponsive windows");
+            filter.Text="9201";
+            Check(processes.Items.Count==0 && !trim.IsEnabled && !close.IsEnabled,"no match disables actions");
+            onlyHung.IsChecked=false;
+            Check(processes.Items.Count==1 && ((ProcessEntry)processes.Items[0]).Pid==9201,"memory filter by PID");
+            filter.Text="рЕДакт";
+            Check(processes.Items.Count==1 && ((ProcessEntry)processes.Items[0]).Pid==9201,"memory filter by name");
+            processes.SelectedIndex=0;
+            window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+            click(trim);
+            Check(trims==1 && closes==0 && memoryReads==2 && !String.IsNullOrWhiteSpace(
+                ((TextBlock)window.FindName("MemoryResult")).Text),"trim selected row and refresh");
+            filter.Clear();
+            click(button("RefreshMemory"));
+            Check(memoryReads==3 && processes.Items.Count==4,"manual process refresh");
             page("ProgramsPage");
             Check(!install.IsEnabled && installs.Count==0,"return without unexpected install");
             terms.IsChecked=true;click(install);
@@ -325,6 +438,18 @@ namespace DriverScope
                 Check(((ScrollViewer)window.FindName(id.Replace("Page","Panel"))).ViewportHeight>80,"small content "+id);
             }
             Render((FrameworkElement)window.Content,"setup-compact",window.Background);
+            page("MemoryPage");
+            Check(button("SetupClose").IsVisible && button("RefreshMemory").IsVisible &&
+                ((FrameworkElement)window.FindName("MemoryPanel")).ActualHeight>80,"compact memory controls");
+            var compactList=(ListBox)window.FindName("ProcessList");
+            compactList.SelectedIndex=0;
+            Render((FrameworkElement)window.Content,"setup-memory-compact",window.Background);
+            click(button("TrimMemory"));
+            window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+            window.UpdateLayout();
+            Check(trims==2 && compactList.ActualHeight>=36 &&
+                ((TextBlock)window.FindName("MemoryResult")).IsVisible,"compact process list lost after long result");
+            Render((FrameworkElement)window.Content,"setup-memory-result",window.Background);
             window.Close();
             actions.Elevated=()=>true;actions.HasManager=()=>true;
             window=OpenSetup(owner,false,actions);

@@ -38,7 +38,13 @@ namespace DriverScope
                 Elevated=()=>false,HasManager=()=>true,
                 Installed=a=>Task.FromResult(false),
                 Install=a=>Task.FromResult(new AppInstallResult("Test",true)),
-                Scan=()=>Task.FromResult(DiskReview.Preview()),
+                Scan=()=>Task.FromResult(MaintenanceSamples.Disk()),
+                Clean=(temp,thumbs,shaders)=>Task.FromResult(new DiskCleanResult()),
+                EmptyBin=()=>Task.FromResult("Test"),
+                ConfirmMaintenance=(owner,text)=>false,
+                Processes=()=>Task.FromResult(MaintenanceSamples.Memory()),
+                Trim=p=>Task.FromResult(new ProcessOutcome {Message="Test"}),
+                CloseProcess=p=>Task.FromResult(new ProcessOutcome {Message="Test"}),
                 Licenses=()=>Task.FromResult(License()),Confirm=(owner,text)=>false,
                 Windows=()=>Task.FromResult("Test"),Shell=()=>{}
             };
@@ -68,6 +74,9 @@ namespace DriverScope
             internal Button Button(string id) { return Get<Button>(id); }
             internal void Press(string id) { Click(Button(id)); }
             internal void Page(string id) { Get<RadioButton>(id).IsChecked=true; }
+            internal CheckBox Toggle(string id) { return MaintenanceSamples.Toggle(View,id); }
+            internal ListBox Processes { get {return Get<ListBox>("ProcessList");} }
+            internal void SelectProcess(int index) { Processes.SelectedIndex=index; Pump(); }
             internal string Status { get {return Get<TextBlock>("SetupStatus").Text;} }
             internal Button Activation()
             {
@@ -149,7 +158,8 @@ namespace DriverScope
                     d.Press("InstallApps");
                     for(int i=0;i<12;++i)d.Press("InstallApps");
                     Check(calls.Count==position+1 && d.Choices.All(c=>!c.IsEnabled),"single queue in flight");
-                    Check(!d.Get<RadioButton>("DiskPage").IsEnabled && !d.Terms.IsEnabled,"freeze inputs during install");
+                    Check(!d.Get<RadioButton>("DiskPage").IsEnabled && !d.Get<RadioButton>("MemoryPage").IsEnabled &&
+                        !d.Terms.IsEnabled,"freeze inputs during install");
                     if(issue=="stop" || issue=="close")
                     {
                         if(issue=="stop")d.Press("SetupClose");else d.View.Close();
@@ -215,6 +225,260 @@ namespace DriverScope
                 }
             }
         }
+        static void CleanSelections(Window owner)
+        {
+            for(int mask=0;mask<16;mask++)
+            {
+                var f=Fake();
+                var calls=new List<string>();
+                f.ConfirmMaintenance=(w,message)=>{calls.Add("ask");return true;};
+                f.EmptyBin=()=>{calls.Add("bin");return Task.FromResult("Test");};
+                f.Clean=(temp,thumbs,shaders)=>{
+                    calls.Add(((temp?1:0)|(thumbs?2:0)|(shaders?4:0)).ToString());
+                    return Task.FromResult(new DiskCleanResult {Count=3,Bytes=1024});
+                };
+                using(var d=new Dialog(owner,f))
+                {
+                    d.Press("CleanDisk");
+                    d.Page("DiskPage");
+                    int bit=1;
+                    foreach(var name in new[]{"CleanTemp","CleanThumbs","CleanShaders","CleanBin"})
+                    {
+                        d.Toggle(name).IsChecked=(mask&bit)!=0;
+                        bit*=2;
+                    }
+                    Check(calls.Count==0 && d.Button("CleanDisk").IsEnabled==(mask!=0),"clean selection "+mask);
+                    d.Press("CleanDisk");
+                    var expected=new List<string>();
+                    if((mask&8)!=0)expected.AddRange(new[]{"ask","bin"});
+                    if((mask&7)!=0)expected.Add((mask&7).ToString());
+                    Check(calls.SequenceEqual(expected),"cleanup applied wrong categories for "+mask);
+                    Check(d.Toggle("CleanBin").IsChecked==false,"recycle choice survived confirmation");
+                }
+            }
+        }
+
+        static void CleanupWork(Window owner)
+        {
+            foreach(var outcome in new[]{"ok","skip","error","cancel"})
+            {
+                var f=Fake();
+                var pending=new TaskCompletionSource<DiskCleanResult>();
+                int calls=0,scans=0,prompts=0,bins=0;
+                f.Clean=(a,b,c)=>{++calls;return pending.Task;};
+                f.EmptyBin=()=>{++bins;return Task.FromResult("Test");};
+                f.Scan=()=>{++scans;return Task.FromResult(MaintenanceSamples.Disk());};
+                using(var d=new Dialog(owner,f))
+                {
+                    d.Page("DiskPage");
+                    d.Toggle("CleanBin").IsChecked=true;
+                    f.ConfirmMaintenance=(w,text)=>{
+                        if(++prompts==1){d.Press("CleanDisk");Pump();}
+                        return true;
+                    };
+                    d.Press("CleanDisk");
+                    for(int i=0;i<16;i++){d.Press("CleanDisk");d.Press("AnalyzeDisk");}
+                    Check(calls==1 && bins==1 && scans==0 && prompts==1,"reentrant clean, scan or bin confirmation");
+                    Check(!d.Button("CleanDisk").IsEnabled && !d.Get<RadioButton>("MemoryPage").IsEnabled &&
+                        !d.Toggle("CleanTemp").IsEnabled,"freeze cleanup controls");
+                    d.View.Close();
+                    Check(d.View.IsVisible,"pending cleanup abandoned on close");
+                    if(outcome=="error")pending.SetException(new UnauthorizedAccessException("Test failure"));
+                    else if(outcome=="cancel")pending.SetCanceled();
+                    else pending.SetResult(new DiskCleanResult{Count=8,Bytes=37*1024*1024,
+                        Partial=outcome=="skip",Skipped=outcome=="skip"?2:0});
+                    Pump();
+                    string result=d.Get<TextBlock>("DiskResult").Text;
+                    Check(d.Button("CleanDisk").IsEnabled && d.Button("SetupClose").IsEnabled &&
+                        d.Button("AnalyzeDisk").IsEnabled && !String.IsNullOrWhiteSpace(result),"cleanup recovery "+outcome);
+                    if(outcome=="skip")Check(result.Contains("37 МБ") && result.Contains("2"),"missing skipped files");
+                    d.Page("ProgramsPage");
+                    d.Press("CleanDisk");
+                    Check(calls==1 && bins==1 && prompts==1,"hidden cleanup page executed");
+                }
+            }
+        }
+
+        static void MemoryWork(Window owner)
+        {
+            foreach(bool closing in new[]{false,true})
+            foreach(string outcome in new[]{"ok","rejected","throw","cancel"})
+            {
+                var f=Fake();
+                int reads=0,prompts=0;
+                var calls=new List<int>();
+                var work=new TaskCompletionSource<ProcessOutcome>();
+                f.Processes=()=>{++reads;return Task.FromResult(MaintenanceSamples.Memory());};
+                f.Trim=p=>{calls.Add(p.Pid);return work.Task;};
+                f.CloseProcess=p=>{calls.Add(-p.Pid);return work.Task;};
+                string action=closing?"CloseProcess":"TrimMemory";
+                using(var d=new Dialog(owner,f))
+                {
+                    d.Page("MemoryPage");
+                    d.SelectProcess(0);
+                    f.ConfirmMaintenance=(w,message)=>{
+                        if(++prompts==1){d.Press(action);Pump();}
+                        return true;
+                    };
+                    d.Press(action);
+                    for(int i=0;i<16;++i)
+                    {
+                        d.Press("RefreshMemory");d.Press("CloseProcess");d.Press("TrimMemory");
+                    }
+                    Check(reads==1 && prompts==(closing?1:0) && calls.SequenceEqual(new[]{closing?-9201:9201}),
+                        "memory action reentered or used wrong process");
+                    Check(!d.Processes.IsEnabled && !d.Get<RadioButton>("DiskPage").IsEnabled &&
+                        !d.Button("RefreshMemory").IsEnabled,"process action did not freeze input");
+                    d.View.Close();
+                    Check(d.View.IsVisible,"pending action abandoned on close");
+                    if(outcome=="throw")work.SetException(new InvalidOperationException("Test failure"));
+                    else if(outcome=="cancel")work.SetCanceled();
+                    else work.SetResult(new ProcessOutcome{Success=outcome=="ok",Message=outcome});
+                    Pump();
+                    var result=d.Get<TextBlock>("MemoryResult").Text;
+                    Check(d.Button("SetupClose").IsEnabled && d.Button("RefreshMemory").IsEnabled &&
+                        d.Processes.IsEnabled && !String.IsNullOrWhiteSpace(result),"process error recovery "+outcome);
+                    if(outcome=="ok" || outcome=="rejected")
+                        Check(reads==2 && result.Contains(outcome),"refresh lost outcome "+outcome);
+                    d.Page("ProgramsPage");
+                    d.Press("CloseProcess");d.Press("TrimMemory");
+                    Check(calls.Count==1,"hidden process action ran");
+                }
+            }
+        }
+
+        static void LateProcesses(Window owner)
+        {
+            foreach(string mode in new[]{"error","cancel","close","switch","empty"})
+            {
+                var f=Fake();
+                int reads=0,actions=0;
+                var pending=new TaskCompletionSource<ProcessSnapshot>();
+                f.Processes=()=>++reads==2?pending.Task:Task.FromResult(MaintenanceSamples.Memory());
+                f.ConfirmMaintenance=(w,text)=>true;
+                f.Trim=f.CloseProcess=p=>{++actions;return Task.FromResult(new ProcessOutcome());};
+                using(var d=new Dialog(owner,f))
+                {
+                    d.Page("MemoryPage");
+                    d.SelectProcess(0);
+                    d.Press("RefreshMemory");
+                    for(int i=0;i<12;i++)
+                    {
+                        d.Press("RefreshMemory");d.Press("TrimMemory");d.Press("CloseProcess");
+                    }
+                    Check(reads==2 && actions==0,"allowed process actions during refresh");
+                    if(mode=="switch")d.Page("ProgramsPage");
+                    if(mode=="close")d.View.Close();
+                    string status=d.Status;
+                    if(mode=="cancel")pending.SetCanceled();
+                    else if(mode=="error")pending.SetException(new InvalidOperationException("Test failure"));
+                    else if(mode=="empty")pending.SetResult(new ProcessSnapshot());
+                    else pending.SetResult(MaintenanceSamples.Memory());
+                    Pump();
+                    if(mode=="close" || mode=="switch")
+                        Check(status==d.Status && d.View.IsVisible==(mode=="switch"),"late process result replaced active page");
+                    else
+                    {
+                        Check(d.Button("RefreshMemory").IsEnabled && !d.Button("CloseProcess").IsEnabled &&
+                            !d.Button("TrimMemory").IsEnabled,"failed refresh kept stale process actions");
+                        var empty=d.Get<TextBlock>("NoProcesses");
+                        Check(d.Processes.Items.Count==0 && empty.Visibility==Visibility.Visible &&
+                            !String.IsNullOrWhiteSpace(empty.Text) && !empty.Text.Contains("Загрузка"),
+                            "stale loading indicator after "+mode);
+                        d.Press("RefreshMemory");
+                        Check(reads==3 && d.Processes.Items.Count==4,"memory refresh retry");
+                    }
+                }
+            }
+        }
+
+        static void MemoryRows(Window owner)
+        {
+            var f=Fake();
+            var sample=MaintenanceSamples.Memory();
+            sample.Items.Reverse();
+            sample.Items[0].Bytes=sample.Items[1].Bytes;
+            sample.Partial=true;
+            f.Processes=()=>Task.FromResult(sample);
+            using(var d=new Dialog(owner,f))
+            {
+                d.Page("MemoryPage");
+                Check(d.Processes.Items.Cast<ProcessEntry>().Select(p=>p.Pid).SequenceEqual(new[]{9201,9202,9203,9204}),
+                    "memory sort and PID tie break");
+                Check(d.Get<TextBlock>("MemoryInfo").Text.Contains("Неполные"),"silent partial process list");
+                var filter=d.Get<TextBox>("ProcessFilter");
+                var hung=d.Get<CheckBox>("OnlyHung");
+                for(int i=0;i<32;++i)
+                {
+                    d.SelectProcess(0);
+                    filter.Text=i%2==0?" 9202 ":"бРаУзЕр";
+                    hung.IsChecked=true;
+                    Check(d.Processes.Items.Count==1 && ((ProcessEntry)d.Processes.Items[0]).Pid==9202 &&
+                        !d.Button("CloseProcess").IsEnabled && !d.Button("TrimMemory").IsEnabled,"filter kept old target");
+                    filter.Clear();
+                    hung.IsChecked=false;
+                    Check(d.Processes.Items.Count==4 && d.Processes.SelectedItem==null,"filter reset changed selection");
+                }
+            }
+        }
+
+        static void MaintenanceGuards(Window owner)
+        {
+            foreach(bool elevated in new[]{true,false})
+            {
+                var f=Fake();
+                f.Elevated=()=>{if(!elevated)throw new UnauthorizedAccessException();return true;};
+                int actions=0;
+                f.ConfirmMaintenance=(w,text)=>{++actions;return true;};
+                f.Trim=f.CloseProcess=p=>{++actions;return Task.FromResult(new ProcessOutcome());};
+                f.Clean=(a,b,c)=>{++actions;return Task.FromResult(new DiskCleanResult());};
+                f.EmptyBin=()=>{++actions;return Task.FromResult("Test");};
+                using(var d=new Dialog(owner,f))
+                {
+                    d.Page("DiskPage");
+                    d.Press("CleanDisk");
+                    Check(!d.Button("CleanDisk").IsEnabled && actions==0,"cleanup privilege gate");
+                    d.Page("MemoryPage");
+                    if(d.Processes.Items.Count>0)d.SelectProcess(0);
+                    d.Press("TrimMemory");d.Press("CloseProcess");
+                    Check(!d.Button("TrimMemory").IsEnabled && !d.Button("CloseProcess").IsEnabled &&
+                        actions==0,"memory privilege gate");
+                }
+            }
+        }
+
+        static void StaleProcess(Window owner)
+        {
+            foreach(string action in new[]{"TrimMemory","CloseProcess"})
+            {
+                var f=Fake();
+                int actions=0,prompts=0;
+                f.ConfirmMaintenance=(w,text)=>{++prompts;return true;};
+                f.Trim=f.CloseProcess=p=>{++actions;return Task.FromResult(new ProcessOutcome{Message="Test"});};
+                using(var d=new Dialog(owner,f))
+                {
+                    d.Page("MemoryPage");
+                    d.SelectProcess(0);
+                    Check(d.Button(action).IsEnabled,"initial target "+action);
+                    d.View.Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>d.Press(action)));
+                    d.Processes.SelectedIndex=1;
+                    Pump();
+                    Check(prompts==0 && actions==0,"queued action targeted a different process");
+                    d.SelectProcess(3);
+                    d.Press("CloseProcess");
+                    Check(!d.Button("CloseProcess").IsEnabled && d.Button("TrimMemory").IsEnabled &&
+                        actions==0 && prompts==0,"process without window cannot be closed");
+                    d.SelectProcess(0);
+                    f.ConfirmMaintenance=(w,text)=>{d.SelectProcess(1);return true;};
+                    d.Press("CloseProcess");
+                    Check(actions==0,"selection change during close confirmation");
+                    d.View.Close();
+                    d.Press(action);
+                    Check(actions==0,"action after disposal");
+                }
+            }
+        }
+
         static void Activation(Window owner)
         {
             var f=Fake();
@@ -322,7 +586,8 @@ namespace DriverScope
             checks=windows=0;
             var errors=new List<string>();
             int initial=owner.OwnedWindows.Count;
-            foreach(Action<Window> group in new Action<Window>[] {Selections,Queue,Overlap,Activation,Shell,
+            foreach(Action<Window> group in new Action<Window>[] {Selections,Queue,Overlap,CleanSelections,
+                CleanupWork,MemoryWork,LateProcesses,MemoryRows,MaintenanceGuards,StaleProcess,Activation,Shell,
                 ShellFailure,StaleCard,IdentityFailure})
             {
                 try {group(owner);}

@@ -51,8 +51,12 @@ namespace DriverScope
         [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
         static extern int SHQueryRecycleBinW(string root,ref RecycleInfo32 info);
 
+        [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int SHEmptyRecycleBinW(IntPtr window,string root,uint flags);
+
         static DiskCategory Category(int index)
         {
+            if (index==3) return DiskCleanup.ShaderPreview();
             if (index==0) return new DiskCategory {
                 Title="Временные файлы",
                 Description="Файлы .tmp старше 14 дней в папке Temp вашего профиля, без подпапок."
@@ -91,11 +95,10 @@ namespace DriverScope
             return result;
         }
 
-        static DiskCategory Recycle()
+        static DiskCategory Recycle(string root)
         {
-            string root=Path.GetPathRoot(Environment.SystemDirectory);
             // Passing an empty root would silently include other drives.
-            if (String.IsNullOrEmpty(root) || root.Length!=3 || root[1]!=':' || root[2]!='\\')
+            if (!DriveRoot(root))
                 return Unavailable(2,"Не удалось определить диск Windows.");
             if (!Environment.Is64BitProcess)
             {
@@ -106,6 +109,35 @@ namespace DriverScope
             var info=new RecycleInfo { Size=(uint)Marshal.SizeOf(typeof(RecycleInfo)) };
             int status=SHQueryRecycleBinW(root,ref info);
             return RecycleResult(status,info);
+        }
+
+        static bool DriveRoot(string path)
+        {
+            return path!=null && path.Length==3 && path[1]==':' && path[2]=='\\' &&
+                ((path[0]>='A' && path[0]<='Z') || (path[0]>='a' && path[0]<='z'));
+        }
+
+        // Called only after the separate, default-No confirmation in SetupCenter.
+        internal static string EmptyBin()
+        {
+            using (var user=System.Security.Principal.WindowsIdentity.GetCurrent())
+                if (new System.Security.Principal.WindowsPrincipal(user).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+                    throw new UnauthorizedAccessException("Откройте driv без прав администратора.");
+            const uint noConfirmation=1, noProgress=2, noSound=4;
+            return EmptyChecked(Path.GetPathRoot(Environment.SystemDirectory),Recycle,
+                drive=>SHEmptyRecycleBinW(IntPtr.Zero,drive,noConfirmation|noProgress|noSound));
+        }
+
+        internal static string EmptyChecked(string root,Func<string,DiskCategory> query,Func<string,int> empty)
+        {
+            if (!DriveRoot(root)) return "Не удалось определить диск Windows. Корзина пропущена.";
+            var before=query(root);
+            if (!before.Available || before.Partial) return "Корзина недоступна.";
+            if (before.Count==0 && before.Bytes==0) return "Корзина уже пуста.";
+            if (empty(root)!=0) return "Windows не смогла очистить корзину полностью.";
+            var after=query(root);
+            if (!after.Available || after.Partial) return "Не удалось проверить результат очистки корзины.";
+            return after.Count==0 && after.Bytes==0 ? "Корзина очищена." : "В корзине остались файлы.";
         }
 
         // Neither the TEMP variable nor a caller-supplied path can select the scan root.
@@ -228,10 +260,14 @@ namespace DriverScope
 
         // Bound the caller's wait even if a Windows API stalls. Never accumulate blocked
         // workers when the user requests another review while the prior call is pending.
-        static readonly Task<DiskCategory>[] Pending=new Task<DiskCategory>[3];
+        static readonly Task<DiskCategory>[] Pending=new Task<DiskCategory>[4];
         static DiskCategory Read(int index)
         {
-            try { return index==2 ? Recycle() : Folder(index); }
+            try
+            {
+                if (index==3) return DiskCleanup.Shaders();
+                return index==2 ? Recycle(Path.GetPathRoot(Environment.SystemDirectory)) : Folder(index);
+            }
             catch (Exception ex)
             {
                 if (!(ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException ||

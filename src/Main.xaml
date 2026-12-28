@@ -20,7 +20,8 @@
                         <RadioButton x:Name="VendorsTab" GroupName="View" Style="{StaticResource Tab}" Tag="–" Content="Производители" ToolTip="Производители" CommandParameter="&#xE774;"/>
                         <TextBlock Text="ИНСТРУМЕНТЫ" Style="{StaticResource Section}" Margin="12,20,0,7"/>
                         <Button x:Name="SetupButton" Content="Настройка ПК" CommandParameter="&#xE713;" Style="{StaticResource SideAction}" ToolTip="Программы, Windows и PowerShell"/>
-                        <Button x:Name="DiskButton" Content="Очистка диска" CommandParameter="&#xE74D;" Style="{StaticResource SideAction}" ToolTip="Оценить объём временных файлов и корзины"/>
+                        <Button x:Name="DiskButton" Content="Очистка диска" CommandParameter="&#xE74D;" Style="{StaticResource SideAction}" ToolTip="Очистить кэш и временные файлы, проверить память и процессы"/>
+                        <Button x:Name="MemoryButton" Content="Память" CommandParameter="&#xE950;" Style="{StaticResource SideAction}" ToolTip="Оперативная память и процессы"/>
                         <Button x:Name="History" Content="Резервные копии" CommandParameter="&#xE81C;" Style="{StaticResource SideAction}" ToolTip="Резервные копии и восстановление" IsEnabled="False"/>
                         <Button x:Name="Save" Content="Сохранить отчёт" CommandParameter="&#xE74E;" Style="{StaticResource SideAction}" ToolTip="Сохранить отчёт в CSV" IsEnabled="False"/>
                         <Button x:Name="WatchPicker" Content="Автопоиск" Tag="Выкл." CommandParameter="&#xE823;" Style="{StaticResource SideAction}" ToolTip="Периодически искать драйверы и сообщать о новых пакетах"/>

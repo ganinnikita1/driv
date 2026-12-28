@@ -39,7 +39,7 @@ namespace DriverScope
             return ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is System.IO.IOException;
         }
 
-        void ShowSetup(bool first,bool disk=false)
+        void ShowSetup(bool first,bool disk=false,bool memory=false)
         {
             if (setupOpen || installing || choosingUpdates) return;
             setupOpen=true;
@@ -47,6 +47,7 @@ namespace DriverScope
             {
                 var center=new SetupCenter(Window,first,new SetupServices());
                 if (disk) ((RadioButton)center.View.FindName("DiskPage")).IsChecked=true;
+                if (memory) ((RadioButton)center.View.FindName("MemoryPage")).IsChecked=true;
                 center.View.ShowDialog();
                 if (first)
                 {
@@ -80,11 +81,18 @@ namespace DriverScope
         internal Func<Task<string>> Windows=LicenseTools.ActivateWindowsAsync;
         internal Action Shell=LicenseTools.OpenPowerShell;
         internal Func<Task<DiskCategory[]>> Scan=()=>Task.Run(()=>DiskReview.Scan());
+        internal Func<bool,bool,bool,Task<DiskCleanResult>> Clean=(temp,thumbs,shaders)=>Task.Run(()=>DiskCleanup.Run(temp,thumbs,shaders));
+        internal Func<Task<string>> EmptyBin=()=>Task.Run(()=>DiskReview.EmptyBin());
+        internal Func<Task<ProcessSnapshot>> Processes=()=>Task.Run(()=>ProcessReview.Scan());
+        internal Func<ProcessEntry,Task<ProcessOutcome>> Trim=entry=>Task.Run(()=>ProcessReview.Trim(entry));
+        internal Func<ProcessEntry,Task<ProcessOutcome>> CloseProcess=entry=>Task.Run(()=>ProcessReview.Close(entry));
+        internal Func<Window,string,bool> ConfirmMaintenance=(owner,text)=>MessageBox.Show(owner,text,"Подтверждение · driv",
+            MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
         internal Func<Window,string,bool> Confirm=(owner,text)=>MessageBox.Show(owner,text,"Активация · driv",
             MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     }
 
-    internal sealed class SetupCenter
+    internal sealed partial class SetupCenter
     {
         internal readonly Window View;
         readonly SetupServices services;
@@ -124,7 +132,7 @@ namespace DriverScope
             CloseButton.Content=first ? "Пропустить" : "Закрыть";
             CloseButton.Click+=(s,e)=>RequestClose();
             View.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true; RequestClose();}};
-            View.Closing+=(s,e)=>{if (working){e.Cancel=true; RequestClose();}};
+            View.Closing+=(s,e)=>{if (maintenanceBusy) e.Cancel=true; else if (working){e.Cancel=true; RequestClose();}};
             View.Closed+=(s,e)=>closed=true;
             Item<RadioButton>("ProgramsPage").Checked+=(s,e)=>SelectPage();
             Item<RadioButton>("ActivationPage").Checked+=(s,e)=>SelectPage();
@@ -134,10 +142,7 @@ namespace DriverScope
                 if (!closed && OnLicensePage && shell.IsEnabled)
                     Open(()=>{ services.Shell(); Status("Открыта пустая консоль PowerShell."); });
             };
-            Item<Button>("AnalyzeDisk").Click+=async (s,e)=>await Analyze();
-            Item<Button>("OpenStorage").Click+=(s,e)=>Program.Open(View,"ms-settings:storagesense");
-            Item<Button>("OpenBin").Click+=(s,e)=>Program.Open(View,"shell:RecycleBinFolder");
-            ShowDisk(DiskReview.Preview(),false);
+            InitMaintenance();
             Item<Button>("CheckLicense").Click+=async (s,e)=>await ReadLicenses(null);
             Item<Button>("GetManager").Click+=(s,e)=>Program.Open(View,"https://apps.microsoft.com/detail/9nblggh4nns1");
             Item<Button>("StoreTerms").Click+=(s,e)=>Open(AppPackages.OpenStoreTerms);
@@ -236,6 +241,8 @@ namespace DriverScope
                 elevated=null;
             }
             bool standard=elevated==false;
+            standardRights=standard;
+            UpdateMaintenance();
             canInstall=standard && services.HasManager();
             Item<Button>("OpenShell").IsEnabled=standard;
             if (!standard)
@@ -287,88 +294,27 @@ namespace DriverScope
 
         void SelectPage()
         {
-            if(working || closed) return;
+            if(working || maintenanceBusy || closed) return;
             Item<FrameworkElement>("ProgramsPanel").Visibility=Show(OnPrograms);
             Item<FrameworkElement>("ActivationPanel").Visibility=Show(OnLicensePage);
             Item<FrameworkElement>("DiskPanel").Visibility=Show(OnDisk);
+            Item<FrameworkElement>("MemoryPanel").Visibility=Show(OnMemory);
+            if (!OnMemory) Result("MemoryResult","");
             InstallButton.Visibility=Show(OnPrograms);
             if (!OnPrograms) Terms.IsChecked=false;
-            if (OnDisk) DiskStatus();
+            if (OnDisk) UpdateMaintenance();
+            else if (OnMemory) RefreshOnOpen();
             else if (OnLicensePage) ReadOnOpen();
             else UpdateSelection();
         }
 
-        static string Size(long bytes)
+        internal static string Size(long bytes)
         {
             string[] units={"Б","КБ","МБ","ГБ","ТБ"};
             int unit=0;
             double n=bytes;
             while (n>=1024 && unit<units.Length-1) { n/=1024; ++unit; }
             return n.ToString("0.#")+" "+units[unit];
-        }
-
-        void DiskStatus()
-        {
-            if (OnDisk) Status(scanning?"Оцениваем размер файлов…":"driv ничего не удаляет. Очистку вы подтверждаете в Windows.");
-        }
-
-        void ShowDisk(DiskCategory[] items,bool measured)
-        {
-            var rows=Item<StackPanel>("DiskRows");
-            rows.Children.Clear();
-            foreach (var item in items)
-            {
-                var line=new DockPanel();
-                string value=!measured?"—":!item.Available?"Недоступно":
-                    (item.Partial?"≈ ":"")+Size(item.Bytes);
-                var amount=Label(value,16,true,"Ink");
-                amount.Margin=new Thickness(15,0,0,0);
-                DockPanel.SetDock(amount,Dock.Right);
-                line.Children.Add(amount);
-                var info=new StackPanel();
-                string count=measured && item.Available?"  ·  "+item.Count.ToString("N0")+" шт.":"";
-                info.Children.Add(Label(item.Title+count,15,true,"Ink"));
-                var note=Label(item.Description,13,false,"Sub");
-                note.Margin=new Thickness(0,4,0,0);
-                info.Children.Add(note);
-                line.Children.Add(info);
-                rows.Children.Add(new Border {Child=line,Padding=new Thickness(14,11,14,11),BorderBrush=Ink("Line"),
-                    BorderThickness=new Thickness(0,rows.Children.Count==0?0:1,0,0)});
-            }
-            if (!measured) return;
-            var known=items.Where(i=>i.Available).ToList();
-            bool partial=known.Count!=items.Length || items.Any(i=>i.Partial);
-            Item<TextBlock>("DiskSummary").Text=known.Count>0?
-                "Общий объём — "+Size(known.Sum(i=>i.Bytes)):"Данные недоступны";
-            Item<TextBlock>("DiskHint").Text=partial?"Оценка неполная. Часть файлов недоступна или пропущена.":
-                "Размер указан до очистки. Освободиться может меньше.";
-        }
-
-        async Task Analyze()
-        {
-            if (scanning || !OnDisk || closed) return;
-            scanning=true;
-            var button=Item<Button>("AnalyzeDisk");
-            button.IsEnabled=false;
-            button.Content="Проверяем…";
-            DiskStatus();
-            try
-            {
-                var result=await services.Scan();
-                if (!closed) ShowDisk(result,true);
-            }
-            catch(Exception)
-            {
-                if (closed) return;
-                ShowDisk(DiskReview.Preview(),false);
-                Item<TextBlock>("DiskSummary").Text="Не удалось оценить объём";
-                Item<TextBlock>("DiskHint").Text="Повторите проверку или откройте параметры Windows.";
-            }
-            finally
-            {
-                scanning=false;
-                if (!closed) { button.IsEnabled=true; button.Content="Проверить ещё раз"; DiskStatus(); }
-            }
         }
 
         async void ReadOnOpen()
@@ -383,6 +329,7 @@ namespace DriverScope
             Item<FrameworkElement>("ProgramsPanel").IsEnabled=!active;
             Item<FrameworkElement>("ActivationPanel").IsEnabled=!active;
             Item<RadioButton>("ProgramsPage").IsEnabled=Item<RadioButton>("ActivationPage").IsEnabled=Item<RadioButton>("DiskPage").IsEnabled=!active;
+            Item<RadioButton>("MemoryPage").IsEnabled=!active;
             Item<ProgressBar>("SetupProgress").Visibility=Show(active);
             InstallButton.IsEnabled=false;
             CloseButton.IsEnabled=!active || !licensing;
@@ -392,6 +339,7 @@ namespace DriverScope
 
         void RequestClose()
         {
+            if (maintenanceBusy) return;
             if (!working) { View.Close(); return; }
             if (activation) return;
             stop=true;
@@ -401,7 +349,7 @@ namespace DriverScope
 
         async Task InstallSelected()
         {
-            if (working || !ready || !OnPrograms || !InstallButton.IsEnabled || Terms.IsChecked!=true) return;
+            if (working || maintenanceBusy || !ready || !OnPrograms || !InstallButton.IsEnabled || Terms.IsChecked!=true) return;
             var queue=choices.Where(c=>c.Select.IsEnabled && c.Select.IsChecked==true).ToList();
             if (queue.Count==0) return;
             stop=false;
@@ -488,7 +436,7 @@ namespace DriverScope
 
         async Task Activate()
         {
-            if (working || confirming || closed || loadingLicenses || !OnLicensePage) return;
+            if (working || maintenanceBusy || confirming || closed || loadingLicenses || !OnLicensePage) return;
             string message="Запросить активацию Windows по установленной лицензии?";
             // A modal confirmation pumps dispatcher events before it returns.
             confirming=true;

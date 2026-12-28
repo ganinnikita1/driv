@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("driv")]
 [assembly: AssemblyProduct("driv")]
 [assembly: AssemblyDescription("Проверка драйверов устройств Windows")]
-[assembly: AssemblyVersion("4.2.4.0")]
-[assembly: AssemblyFileVersion("4.2.4.0")]
+[assembly: AssemblyVersion("4.3.0.0")]
+[assembly: AssemblyFileVersion("4.3.0.0")]
 [assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 
 namespace DriverScope
@@ -116,6 +116,7 @@ namespace DriverScope
             Appearance.Attach(Window,Btn("ThemePicker"));
             Btn("SetupButton").Click+=(s,e)=>ShowSetup(false);
             Btn("DiskButton").Click+=(s,e)=>ShowSetup(false,true);
+            Btn("MemoryButton").Click+=(s,e)=>ShowSetup(false,memory:true);
             Btn("WatchPicker").Click += (s,e) => ScheduleMenu();
             Btn("Scan").Click += (s,e) => Scan(true);
             Btn("UpdateAll").Click += (s,e) => { if (!online) ScanCore(true,true); else PlanUpdates(null); };
@@ -214,7 +215,7 @@ namespace DriverScope
         {
             busy = active;
             Btn("Scan").IsEnabled = Btn("Refresh").IsEnabled = !active;
-            Btn("SetupButton").IsEnabled = Btn("DiskButton").IsEnabled = !active;
+            Btn("SetupButton").IsEnabled = Btn("DiskButton").IsEnabled = Btn("MemoryButton").IsEnabled = !active;
             Btn("UpdateAll").IsEnabled = pc!=null && !active;
             int count = !active && pc!=null ? BatchEntry.Plan(pc,offers,vendors).Count(e=>e.Selected) : 0;
             Text("AllLabel").Text = count==0 ? "Обновить всё" : "Обновить всё  ·  "+count;

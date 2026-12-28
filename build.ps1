@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Test,[switch]$Stress,[switch]$StorageTest)
+param([switch]$Test,[switch]$Stress,[switch]$StorageTest,[switch]$CleanupTest)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (-not (Test-Path -LiteralPath "$framework\csc.exe")) {
@@ -12,7 +12,18 @@ try {
         "/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll",
         '/resource:src\Theme.xaml,Theme.xaml','/resource:src\Main.xaml,Main.xaml','/resource:src\Backups.xaml,Backups.xaml','/resource:src\SetupCenter.xaml,SetupCenter.xaml','/resource:src\driv.ico,driv.ico',
         '/win32icon:src\driv.ico','/win32manifest:src\app.manifest','src\*.cs')
-    if ($StorageTest) {
+    if ($CleanupTest) {
+        if ($Test -or $Stress -or $StorageTest) { throw 'Run -CleanupTest separately.' }
+        # The test symbol binds every cleanup operation to a fresh synthetic profile.
+        # Compile only the disk code. There is no interactive application entry point.
+        foreach ($arch in $(if ([Environment]::Is64BitOperatingSystem) {'x86','x64'} else {'x86'})) {
+            $testExe = Join-Path ([System.IO.Path]::GetTempPath()) ("CleanupCheck-" + [Guid]::NewGuid().ToString("N") + ".exe")
+            & "$framework\csc.exe" /nologo /target:exe /define:DRIV_CLEANUP_TEST /main:DriverScope.CleanupChecks "/platform:$arch" /optimize+ /warn:4 /codepage:65001 "/out:$testExe" 'src\DiskReview.cs' 'src\DiskCleanup.cs' 'tests\CleanupChecks.cs'
+            if ($LASTEXITCODE -ne 0) { throw 'Cleanup test build failed.' }
+            & $testExe
+            if ($LASTEXITCODE -ne 0) { throw 'Cleanup tests failed.' }
+        }
+    } elseif ($StorageTest) {
         if ($Test -or $Stress) { throw 'Run -StorageTest separately.' }
         $testExe = Join-Path ([System.IO.Path]::GetTempPath()) ("StorageCheck-" + [Guid]::NewGuid().ToString("N") + ".exe")
         & "$framework\csc.exe" /target:exe /define:DRIV_STORAGE_TEST /main:DriverScope.StorageFaultChecks "/out:$testExe" @options 'tests\StorageFaultChecks.cs'

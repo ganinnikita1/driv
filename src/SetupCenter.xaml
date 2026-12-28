@@ -60,10 +60,11 @@
             <Rectangle Margin="16,0,0,0" Height="17" Fill="{StaticResource RulePattern}"/>
         </DockPanel>
         <Grid Grid.Row="1" Margin="0,15,0,13">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="8"/><ColumnDefinition Width=".85*"/></Grid.ColumnDefinitions>
             <RadioButton x:Name="ProgramsPage" GroupName="SetupPage" Style="{StaticResource SetupTab}" IsChecked="True" Content="Программы"/>
             <RadioButton x:Name="ActivationPage" Grid.Column="2" GroupName="SetupPage" Style="{StaticResource SetupTab}" Content="Windows и PowerShell"/>
             <RadioButton x:Name="DiskPage" Grid.Column="4" GroupName="SetupPage" Style="{StaticResource SetupTab}" Content="Очистка диска"/>
+            <RadioButton x:Name="MemoryPage" Grid.Column="6" GroupName="SetupPage" Style="{StaticResource SetupTab}" Content="Память"/>
         </Grid>
         <ScrollViewer Grid.Row="2" x:Name="ProgramsPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,4,0">
@@ -115,21 +116,79 @@
         <ScrollViewer Grid.Row="2" x:Name="DiskPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,3,4,0">
                 <DockPanel Margin="0,0,0,10">
-                    <Button DockPanel.Dock="Right" x:Name="AnalyzeDisk" Content="Оценить объём" Style="{StaticResource Primary}" Margin="12,0,0,0"/>
+                    <Button DockPanel.Dock="Right" x:Name="CleanDisk" Style="{StaticResource Primary}" Content="Очистить" Margin="8,0,0,0" MinWidth="118" IsEnabled="False"/>
+                    <Button DockPanel.Dock="Right" x:Name="AnalyzeDisk" Content="Оценить объём" Margin="10,0,0,0"/>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="DiskSummary" Text="Сколько места занимают файлы?" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="DiskHint" Style="{StaticResource SetupHint}" Margin="0,4,0,0" Text="Проверка по запросу. Содержимое файлов не читается."/>
+                        <TextBlock x:Name="DiskSummary" Text="Быстрая очистка" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DiskHint" Style="{StaticResource SetupHint}" Margin="0,4,0,0" Text="Можно очистить сразу или сначала оценить объём."/>
                     </StackPanel>
                 </DockPanel>
+                <TextBlock x:Name="DiskResult" TextWrapping="Wrap" FontWeight="Bold" Margin="0,0,0,10" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                 <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="2">
                     <StackPanel x:Name="DiskRows"/>
                 </Border>
-                <TextBlock Style="{StaticResource SetupHint}" Margin="0,14,0,0" Text="В параметрах Windows откройте «Временные файлы» и проверьте выбор перед удалением. Список Windows может отличаться. Перед очисткой корзины убедитесь, что в ней нет нужных файлов."/>
-                <WrapPanel Margin="0,12,0,0">
-                    <Button x:Name="OpenStorage" Content="Память Windows ↗" Margin="0,0,10,4"/>
-                    <Button x:Name="OpenBin" Content="Просмотреть корзину ↗" Margin="0,0,10,4"/>
-                </WrapPanel>
+                <DockPanel Margin="0,10,0,0">
+                    <Button x:Name="OpenBin" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Открыть корзину ↗" Margin="12,0,0,0"/>
+                    <TextBlock Style="{StaticResource SetupHint}" VerticalAlignment="Center" Text="Папки «Загрузки» и «Документы», пароли и копии драйверов не затрагиваются."/>
+                </DockPanel>
             </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="2" x:Name="MemoryPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Height="{Binding ViewportHeight, ElementName=MemoryPanel}" MinHeight="220" Margin="0,0,4,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    <RowDefinition MinHeight="72"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="RefreshMemory" Content="Обновить" Margin="10,0,0,0"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="MemorySummary" Text="Оперативная память" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="MemoryInfo" Style="{StaticResource SetupHint}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+                <ProgressBar Grid.Row="1" x:Name="MemoryUsage" Maximum="100" Height="7" Margin="0,8,0,9" AutomationProperties.Name="Использование оперативной памяти"/>
+                <DockPanel Grid.Row="2" Margin="0,0,0,6">
+                    <TextBox x:Name="ProcessFilter" DockPanel.Dock="Right" Width="177" Padding="6,4" AutomationProperties.Name="Имя процесса или PID" ToolTip="Имя процесса или PID"/>
+                    <TextBlock DockPanel.Dock="Right" Text="Найти" VerticalAlignment="Center" Margin="8,0"/>
+                    <CheckBox x:Name="OnlyHung" Content="Только зависшие" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Grid.Row="3" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="2">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="13,8,18,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="87"/><ColumnDefinition Width="135"/><ColumnDefinition Width="111"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="ПРОЦЕСС" Style="{StaticResource SetupHint}"/>
+                            <TextBlock Text="PID" Grid.Column="1" Style="{StaticResource SetupHint}"/>
+                            <TextBlock Text="СТАТУС" Grid.Column="2" Style="{StaticResource SetupHint}"/>
+                            <TextBlock Text="ПАМЯТЬ ↓" Grid.Column="3" TextAlignment="Right" Style="{StaticResource SetupHint}"/>
+                        </Grid>
+                        <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}"/>
+                        <Grid>
+                            <ListBox x:Name="ProcessList" AutomationProperties.Name="Процессы текущего пользователя" BorderThickness="0"
+                                     ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Height="36" Margin="13,0,12,0" ToolTip="{Binding Reason}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="87"/><ColumnDefinition Width="135"/><ColumnDefinition Width="111"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Pid}" VerticalAlignment="Center" Foreground="{DynamicResource Sub}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Activity}" VerticalAlignment="Center" FontSize="13"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding Usage}" TextAlignment="Right" VerticalAlignment="Center" FontWeight="Bold"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="NoProcesses" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource SetupHint}" IsHitTestVisible="False"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+                <DockPanel Grid.Row="4" Margin="0,8,0,0">
+                    <Button x:Name="TrimMemory" Style="{StaticResource Primary}" Content="Освободить память" IsEnabled="False" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                    <Button x:Name="CloseProcess" Content="Закрыть программу" IsEnabled="False" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                    <TextBlock x:Name="ProcessHint" Style="{StaticResource SetupHint}" Text="Выберите процесс из списка." VerticalAlignment="Center"
+                               MaxHeight="33" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
+            </Grid>
         </ScrollViewer>
         <ProgressBar Grid.Row="3" x:Name="SetupProgress" IsIndeterminate="True" Visibility="Collapsed" Height="4" Margin="0,10,0,0"/>
         <Border Grid.Row="4" Margin="0,12,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,13,0,0">
@@ -138,7 +197,12 @@
                     <Button x:Name="SetupClose" Content="Пропустить" Height="40" MinWidth="108"/>
                     <Button x:Name="InstallApps" Style="{StaticResource Primary}" Content="Установить" IsEnabled="False" MinWidth="140" Margin="9,0,0,0"/>
                 </StackPanel>
-                <TextBlock x:Name="SetupStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SetupHint}" VerticalAlignment="Center"/>
+                <Grid VerticalAlignment="Center">
+                    <TextBlock x:Name="MemoryResult" Visibility="Collapsed" FontSize="13" TextWrapping="Wrap" FontWeight="Bold"
+                               MaxHeight="48" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="SetupStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SetupHint}"/>
+                </Grid>
             </DockPanel>
         </Border>
     </Grid>

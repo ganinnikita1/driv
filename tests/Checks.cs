@@ -336,6 +336,8 @@ namespace DriverScope
                 passed += LicenseChecks.Run();
                 passed += AppPackageChecks.Run();
                 passed += DiskReviewChecks.Run();
+                passed += CleanupChecks.Run();
+                passed += ProcessChecks.Run();
                 Matching();
 #if DRIV_STRESS
                 Console.WriteLine("Passed {0} regular checks.",passed);
