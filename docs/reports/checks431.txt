@@ -1,0 +1,200 @@
+driv 4.3.1.0 | Windows | .NET Framework | local checks
+
+build.ps1 -Stress
+Passed 726 regular checks.
+Clock transitions: 12000. History boundaries: 0 to 768 offers, 550 variants.
+AMD: 160 shuffled catalog pairs with truncated notes, mismatched versions and timeouts.
+NVIDIA: 512 interrupted responses across 4 stages, 15 missing fields.
+Simultaneous requests: 24 groups of 8, each followed by a retry.
+Watch: 4096 clock corrections, 128 source cycles, 8 late replies, 21466 checks.
+Passed 38370 catalog and scheduling stress checks.
+Passed 70107 admin stress checks.
+Passed 18723 driver stress checks.
+Passed 5771 backup stress checks.
+Passed 760 Windows Update fault checks.
+Passed 1564 download fault checks.
+Passed 136021 checks. No system or network operations.
+
+build.ps1 -StorageTest
+Passed 445 filesystem checks. Synthetic data only.
+
+tests/ui/run.ps1 -Stress
+Passed 696 dashboard stress checks
+Setup stress passed: 234 dialogs, 2871 checks.
+Passed 2871 setup stress checks
+Passed 312 UI checks
+
+tests/ui/run-queue.ps1
+Passed 54 WPF checks. Synthetic data only. Native dialog hosting and elevation disabled.
+
+tests/ui/run-queue.ps1 -Stress
+Cycle 2, elapsed 3,9s, app windows 0, weak dashboard/preview 0/0, heap 3,51 MiB, private 133,1 MiB, handles 1461, GDI 14, USER 19
+Cycle 16, elapsed 13,4s, app windows 0, weak dashboard/preview 0/0, heap 3,62 MiB, private 140,8 MiB, handles 1465, GDI 14, USER 20
+Cycle 32, elapsed 23,8s, app windows 0, weak dashboard/preview 0/0, heap 3,54 MiB, private 145,7 MiB, handles 1465, GDI 14, USER 20
+Cycle 48, elapsed 34,4s, app windows 0, weak dashboard/preview 0/0, heap 3,68 MiB, private 146,3 MiB, handles 1465, GDI 14, USER 20
+Cycle 64, elapsed 44,6s, app windows 0, weak dashboard/preview 0/0, heap 3,56 MiB, private 148,5 MiB, handles 1465, GDI 14, USER 20
+Cycle 80, elapsed 54,9s, app windows 0, weak dashboard/preview 0/0, heap 3,61 MiB, private 151,8 MiB, handles 1465, GDI 14, USER 20
+Cycle 96, elapsed 65,8s, app windows 0, weak dashboard/preview 0/0, heap 3,71 MiB, private 152,7 MiB, handles 1463, GDI 14, USER 20
+Passed 27105 checks, 1638 previews, 96 dashboards, 506 inventory and 306 Windows Update fakes.
+
+tests/ui/run-restore.ps1
+Passed 21, failed 0
+
+Primary total 167525
+Supplementary runs excluded from primary total
+
+build.ps1 -CleanupTest
+Symbolic link support: file=False folder=False
+Temp: files=2 bytes=41 skipped=6
+Passed 94 checks, 32-bit, isolated fixtures only.
+Symbolic link support: file=False folder=False
+Temp: files=2 bytes=41 skipped=6
+Passed 94 checks, 64-bit, isolated fixtures only.
+
+tests/run-lock.ps1 -Rounds 10
+PASS round 1: x86/x64 release, abandoned handover and 8-process race.
+PASS round 2: x86/x64 release, abandoned handover and 8-process race.
+PASS round 3: x86/x64 release, abandoned handover and 8-process race.
+PASS round 4: x86/x64 release, abandoned handover and 8-process race.
+PASS round 5: x86/x64 release, abandoned handover and 8-process race.
+PASS round 6: x86/x64 release, abandoned handover and 8-process race.
+PASS round 7: x86/x64 release, abandoned handover and 8-process race.
+PASS round 8: x86/x64 release, abandoned handover and 8-process race.
+PASS round 9: x86/x64 release, abandoned handover and 8-process race.
+PASS round 10: x86/x64 release, abandoned handover and 8-process race.
+PASS: children=280, fake launches=130, blocked=150, verified abandoned recoveries=20.
+
+tests/ui/run-maintenance.ps1 | synthetic profile, simulated bin, separate child processes
+PASS Удалено файлов — 3  ·  7 КБ
+PASS Удалено файлов — 0  ·  0 Б
+PASS Удалено файлов — 1  ·  2 КБ
+PASS Очистка отменена.
+PASS Удалено файлов — 1  ·  4 КБ
+PASS Удалено файлов — 0  ·  0 Б  ·  Пропущено — 1  ·  Очистка неполная.
+PASS Удалено файлов — 1  ·  1 КБ
+PASS FakeBin
+PASS architecture=x86 checks=51 cleanCalls=6 protected=6 realBin=0 forbidden=0 visibleWindows=0
+Architecture: 32
+normal read duration=36ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory
+PASS stale identity blocked
+PASS selected working set reduced, process alive: Рабочий набор MemoryFixture — 70,7 МБ → 0 КБ. При обращении к данным Windows снова загрузит страницы в память.
+PASS normal message and confirmed exit
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+veto read duration=22ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory
+PASS unconfirmed normal close, no force
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+multi read duration=21ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory Закройте окна программы вручную.
+PASS no close button without a unique window
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+tray read duration=21ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory Нет окна для закрытия.
+PASS stale identity blocked
+PASS selected working set reduced, process alive: Рабочий набор MemoryFixture — 70,4 МБ → 0 КБ. При обращении к данным Windows снова загрузит страницы в память.
+PASS no close button without a unique window
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+hung read duration=24ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory
+PASS application detected as nonresponsive
+Delayed close confirmed=False
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+Total 44 checks.
+PASS Удалено файлов — 3  ·  7 КБ
+PASS Удалено файлов — 0  ·  0 Б
+PASS Удалено файлов — 1  ·  2 КБ
+PASS Очистка отменена.
+PASS Удалено файлов — 1  ·  4 КБ
+PASS Удалено файлов — 0  ·  0 Б  ·  Пропущено — 1  ·  Очистка неполная.
+PASS Удалено файлов — 1  ·  1 КБ
+PASS FakeBin
+PASS architecture=x64 checks=51 cleanCalls=6 protected=6 realBin=0 forbidden=0 visibleWindows=0
+Architecture: 64
+normal read duration=41ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory
+PASS stale identity blocked
+PASS selected working set reduced, process alive: Рабочий набор MemoryFixture — 71,6 МБ → 4 КБ. При обращении к данным Windows снова загрузит страницы в память.
+PASS normal message and confirmed exit
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+veto read duration=19ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory
+PASS unconfirmed normal close, no force
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+multi read duration=17ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory Закройте окна программы вручную.
+PASS no close button without a unique window
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+tray read duration=17ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory Нет окна для закрытия.
+PASS stale identity blocked
+PASS selected working set reduced, process alive: Рабочий набор MemoryFixture — 71,3 МБ → 0 КБ. При обращении к данным Windows снова загрузит страницы в память.
+PASS no close button without a unique window
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+hung read duration=19ms partial=False
+PASS physical memory counters
+PASS working sets sorted
+PASS self protected
+PASS process identity
+PASS window, action rights and resident test memory
+PASS application detected as nonresponsive
+Delayed close confirmed=False
+PASS child exited intentionally, code 0
+PASS old record rejected after normal exit
+Total 44 checks.
+
+tests/PackageStreams.ps1 | local files
+PASS AMD knownLength=True bytes=1030816088 progress=7 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS AMD knownLength=False bytes=1030816088 progress=6 complete=1 sha256=5035BCE6A05FB27D9E46F3DAD3A3486ECF4F279295F1CB56654B426DE44A7C3C
+PASS NVIDIA knownLength=True bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS NVIDIA knownLength=False bytes=1035605192 progress=6 complete=1 sha256=8B85D8D1B3012B98B153FA7709E807656C44FDCCF7EA470F68B02399CD8D7CD5
+PASS CopyBody bytes=4132842560 release=4.3.1.0 sha256=767F5114EB022DB09BC144598F599ED688432D549503A483E7DCFA173DBE3790, no installer executed
+
+Release SHA-256
+1d5ff804cce30c90251123e63b527e944bfa133e381abe7a3f756eab428eba82  driv-4.3.1-Setup.exe
+767f5114eb022db09bc144598f599ed688432d549503a483e7dcfa173dbe3790  driv.exe

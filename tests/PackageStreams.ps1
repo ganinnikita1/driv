@@ -9,7 +9,7 @@ $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($release))
 $method=$app.GetType('DriverScope.PackageDownload',$true).GetMethod('CopyBody',[Reflection.BindingFlags]'Static,NonPublic')
 $processed=0L
 foreach ($brand in 'AMD','NVIDIA') {
-    $meta=Get-Content -LiteralPath "$root\win11-tests\packages\$brand.verified.json" -Raw -Encoding UTF8|ConvertFrom-Json
+    $meta=Get-Content -LiteralPath "$PSScriptRoot\win11\packages\$brand.verified.json" -Raw -Encoding UTF8|ConvertFrom-Json
     $path=(Resolve-Path -LiteralPath "$Packages\$brand.exe").Path
     foreach($known in $true,$false) {
         $from=[IO.File]::OpenRead($path)

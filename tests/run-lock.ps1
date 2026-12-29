@@ -9,7 +9,7 @@ if (-not [Environment]::Is64BitOperatingSystem) {
 }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $root = Split-Path -Parent $PSScriptRoot
-$engine = Get-Content -LiteralPath (Join-Path $root 'src\QueueEngine.cs') -Raw -Encoding UTF8
+$engine = Get-Content -LiteralPath (Join-Path $root 'src\Drivers\QueueEngine.cs') -Raw -Encoding UTF8
 # Only compile InstallationLock. Refuse to run if its declaration or the literal changes.
 $match = [regex]::Matches($engine,'(?ms)^    internal sealed class InstallationLock : IDisposable\s*\{.*?^    \}')
 $liveName = '@"Global\DriverScope.Installer.3"'
@@ -33,7 +33,7 @@ try {
     $lock = Join-Path $run.FullName 'InstallationLock.cs'
     $test = Join-Path $run.FullName 'LockProcesses.cs'
     Set-Content -LiteralPath $lock -Encoding UTF8 -Value ("using System; using System.Threading; namespace DriverScope {" + [Environment]::NewLine + $body + [Environment]::NewLine + "}")
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LockProcesses.cs') -Destination $test
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'core\LockProcesses.cs') -Destination $test
     Write-Output ("Retained test artifacts in " + $run.FullName)
     foreach ($arch in @('x86','x64')) {
         $exe = Join-Path $run.FullName ("lock-" + $arch + ".exe")

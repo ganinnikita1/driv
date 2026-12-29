@@ -16,4 +16,7 @@ dist/
 *.dmp
 *.qcow2
 **/Backups/
+!/src/Backups/
+/src/Backups/*
+!/src/Backups/*.cs
 **/logs/

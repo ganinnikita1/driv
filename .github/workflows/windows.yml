@@ -1,0 +1,41 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test .NET Framework
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build driv
+        run: .\build.ps1
+      - name: Test application logic and failure handling
+        run: .\build.ps1 -Stress
+      - name: Test isolated storage and cleanup
+        run: |
+          .\build.ps1 -StorageTest
+          .\build.ps1 -CleanupTest
+      - name: Check concurrent launches
+        run: .\tests\run-lock.ps1 -Rounds 3
+      - name: Compile guest tests without running them
+        run: |
+          .\tests\vm\build.ps1
+          .\tests\win11\live\build.ps1
+          .\tests\win11\offer\build.ps1
+          .\tests\win11\exe\build.ps1
+          .\tests\win11\ui\build.ps1
